@@ -56,9 +56,9 @@ class SessionStore(context: Context, val id: String, meta: JSONObject) : AutoClo
             db.beginTransaction()
             try {
                 db.execSQL("CREATE TABLE meta(k TEXT PRIMARY KEY, v TEXT NOT NULL)")
-                db.execSQL("CREATE TABLE samples(stream TEXT NOT NULL, seq INTEGER NOT NULL, t INTEGER NOT NULL, line TEXT NOT NULL, PRIMARY KEY(stream,seq)) WITHOUT ROWID")
+                db.execSQL("CREATE TABLE sample_chunks(stream TEXT NOT NULL, first_seq INTEGER NOT NULL, row_count INTEGER NOT NULL, payload BLOB NOT NULL, PRIMARY KEY(stream,first_seq)) WITHOUT ROWID")
                 meta.put("session_id",id).put("segment_id",segment).put("schema_version","0.1-alpha")
-                    .put("app_version","0.1.1-alpha").put("android_version",Build.VERSION.SDK_INT)
+                    .put("storage_encoding","gzip_framed_chunks_v1").put("app_version","0.1.2-alpha").put("android_version",Build.VERSION.SDK_INT)
                     .put("device_model",Build.MANUFACTURER+" "+Build.MODEL)
                     .put("raw_coordinate_frame","Android device axes: x right, y toward top, z out of screen; rotation vector device to magnetic ENU")
                     .put("calibration_status","uncalibrated: no boat heading, heel or trim derived")
@@ -91,8 +91,14 @@ class SessionStore(context: Context, val id: String, meta: JSONObject) : AutoClo
         if(buffer.isEmpty()) return
         db.beginTransaction()
         try {
-            val stmt=db.compileStatement("INSERT INTO samples VALUES (?,?,?,?)")
-            stmt.use { for(s in buffer) { it.bindString(1,s.stream);it.bindLong(2,s.seq);it.bindLong(3,s.time);it.bindString(4,s.line);it.executeInsert() } }
+            val stmt=db.compileStatement("INSERT INTO sample_chunks VALUES (?,?,?,?)")
+            stmt.use {
+                for ((stream, rows) in buffer.groupBy { it.stream }) {
+                    it.bindString(1,stream);it.bindLong(2,rows.first().seq);it.bindLong(3,rows.size.toLong())
+                    it.bindBlob(4,ChunkCodec.encode(rows.map { row -> ChunkRow(row.time,row.line) }))
+                    it.executeInsert()
+                }
+            }
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
         buffer.clear()
@@ -123,17 +129,29 @@ class SessionStore(context: Context, val id: String, meta: JSONObject) : AutoClo
                 val state=db.rawQuery("SELECT v FROM meta WHERE k='state'",null).use { if(it.moveToFirst())it.getString(0) else "unknown" }
                 manifest.put("state",if(state=="recording")"interrupted_or_unfinalized" else state)
                 val summaries=JSONObject()
+                val chunked=db.rawQuery("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sample_chunks'",null).use { it.moveToFirst() }
                 ZipOutputStream(out).use { zip ->
                     Schema.fields.forEach { (stream,header) ->
                         var n=0L;var first:Long?=null;var last:Long?=null;var gap=0L;var backwards=0L
                         zip.putNextEntry(ZipEntry("$stream.csv"))
                         zip.write((Schema.COMMON+","+header+"\n").toByteArray())
-                        db.rawQuery("SELECT t,line FROM samples WHERE stream=? ORDER BY seq",arrayOf(stream)).use { cursor ->
-                            while(cursor.moveToNext()) {
-                                val t=cursor.getLong(0);if(first==null) first=t
-                                last?.let { if(t<it) backwards++ else gap=maxOf(gap,t-it) }
-                                last=t;n++
-                                zip.write((cursor.getString(1)+"\n").toByteArray())
+                        fun emit(t:Long,line:String) {
+                            if(first==null) first=t
+                            last?.let { if(t<it) backwards++ else gap=maxOf(gap,t-it) }
+                            last=t;n++
+                            zip.write((line+"\n").toByteArray())
+                        }
+                        if(chunked) {
+                            db.rawQuery("SELECT first_seq,row_count,payload FROM sample_chunks WHERE stream=? ORDER BY first_seq",arrayOf(stream)).use { cursor ->
+                                while(cursor.moveToNext()) {
+                                    check(cursor.getLong(0)==n+1) { "Missing chunk in $stream" }
+                                    ChunkCodec.decode(cursor.getBlob(2),cursor.getInt(1)) { row -> emit(row.time,row.line) }
+                                }
+                            }
+                        } else {
+                            // Existing 0.1.0/0.1.1 sessions remain exportable unchanged.
+                            db.rawQuery("SELECT t,line FROM samples WHERE stream=? ORDER BY seq",arrayOf(stream)).use { cursor ->
+                                while(cursor.moveToNext()) emit(cursor.getLong(0),cursor.getString(1))
                             }
                         }
                         zip.closeEntry()

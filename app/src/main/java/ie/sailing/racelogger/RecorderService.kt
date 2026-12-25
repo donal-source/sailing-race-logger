@@ -18,6 +18,7 @@ class RecorderService : Service(), SensorEventListener, LocationListener {
         @Volatile var status="Ready — location permission required"
         @Volatile var activeFile=""
         @Volatile var startedNs=0L
+        @Volatile var appVisible=false
     }
     private lateinit var worker:HandlerThread
     private lateinit var h:Handler
@@ -31,6 +32,19 @@ class RecorderService : Service(), SensorEventListener, LocationListener {
     private var lastFixNs:Long=0;private var fixAccuracy:Float?=null
     private var magnetic:Double?=null
     private var stopped=false
+    private var lastGnssNs=0L
+    private var lastRequestNs=0L
+    private var lastFixArrivalNs=0L
+    private var stale=false
+    private var fullRate=true
+    private var lastScreen:Boolean?=null
+    private var lastVisible:Boolean?=null
+    private fun requestedHz(name:String,full:Int)=if(fullRate)full else when(name){
+        "accel","gyro" -> 50
+        "magnetometer","attitude","gravity","linear_accel" -> 25
+        "pressure" -> 1
+        else -> full
+    }
     private val sensorSpecs=listOf(
         Triple(Sensor.TYPE_ACCELEROMETER,"accel",100),Triple(Sensor.TYPE_ACCELEROMETER_UNCALIBRATED,"accel",100),
         Triple(Sensor.TYPE_GYROSCOPE,"gyro",100),Triple(Sensor.TYPE_GYROSCOPE_UNCALIBRATED,"gyro",100),
@@ -74,15 +88,20 @@ class RecorderService : Service(), SensorEventListener, LocationListener {
         val device=prefs.getString("id",null)?:UUID.randomUUID().toString().also{prefs.edit().putString("id",it).apply()}
         val id=UUID.randomUUID().toString()
         eventCode=(intent.getStringExtra("event")?:"").trim().uppercase()
+        fullRate=intent.getBooleanExtra("full_rate",true)
         val meta=JSONObject().put("device_id",device).put("boat_name",intent.getStringExtra("boat")?:"")
             .put("event_code",eventCode).put("team_id",intent.getStringExtra("team")?:"").put("started_utc_ms",System.currentTimeMillis())
-            .put("requested_rates_hz",JSONObject().put("location",2).put("accel",100).put("gyro",100).put("magnetometer",50).put("attitude",50).put("pressure",1))
+            .put("capture_profile",if(fullRate)"full" else "balanced")
+            .put("requested_rates_hz",JSONObject().put("location",2).apply {
+                sensorSpecs.forEach { (_,name,hz)->put(name,requestedHz(name,hz)) }
+            })
             .put("time_mapping","Location fix UTC from Android Location; other samples mapped by periodic wall/elapsed anchors, not GPS-synchronised truth. Raw GNSS clock preserved.")
         anchorNs=now();anchorMs=System.currentTimeMillis()
         store=SessionStore(this,id,meta);activeFile=store!!.file.name
         wake=(getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"SailingRaceLogger:capture").apply{acquire()}
         diag("clock_anchor","wall_ms=$anchorMs;elapsed_ns=$anchorNs")
-        sensorSpecs.forEach{(type,name,hz)->
+        sensorSpecs.forEach{(type,name,fullHz)->
+            val hz=requestedHz(name,fullHz)
             val sensor=sensors.getDefaultSensor(type)
             if(sensor==null)diag("sensor_unavailable","$name type=$type")
             else {
@@ -91,9 +110,21 @@ class RecorderService : Service(), SensorEventListener, LocationListener {
             }
         }
         if(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED)throw SecurityException("Precise location permission not granted")
-        location.requestLocationUpdates(LocationManager.GPS_PROVIDER,500L,0f,this,worker.looper)
+        requestGps("initial")
         try {diag("gnss_registration","success="+location.registerGnssMeasurementsCallback(gnss,h))} catch(e:Exception){diag("gnss_unavailable",e.toString())}
         h.post(tick)
+    }
+    private fun requestGps(reason:String) {
+        lastRequestNs=now()
+        if(Build.VERSION.SDK_INT>=31){
+            val request=LocationRequest.Builder(500L)
+                .setQuality(LocationRequest.QUALITY_HIGH_ACCURACY)
+                .setMinUpdateIntervalMillis(500L)
+                .setMinUpdateDistanceMeters(0f)
+                .setMaxUpdateDelayMillis(0L).build()
+            location.requestLocationUpdates(LocationManager.GPS_PROVIDER,request,{ task -> h.post(task);Unit },this)
+        }else location.requestLocationUpdates(LocationManager.GPS_PROVIDER,500L,0f,this,worker.looper)
+        diag("gps_request","reason=$reason;api=${if(Build.VERSION.SDK_INT>=31)"modern" else "legacy"};interval_ms=500;min_distance_m=0;batch_delay_ms=0")
     }
     private val tick=object:Runnable{
         override fun run(){safe{
@@ -104,10 +135,30 @@ class RecorderService : Service(), SensorEventListener, LocationListener {
             val storage=filesDir.usableSpace
             if(storage<50_000_000L)throw IllegalStateException("Less than 50 MB storage remaining")
             val battery=(getSystemService(BATTERY_SERVICE) as BatteryManager).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-            diag("health","battery_percent=$battery;free_bytes=$storage;gps_enabled=${location.isProviderEnabled(LocationManager.GPS_PROVIDER)}")
+            val pm=getSystemService(POWER_SERVICE) as PowerManager
+            val screen=pm.isInteractive
+            val visible=appVisible
+            if(screen!=lastScreen || visible!=lastVisible) {
+                diag("display_state","interactive=$screen;app_resumed=$visible")
+                lastScreen=screen;lastVisible=visible
+            }
+            val age=if(lastFixNs==0L)null else (t-lastFixNs).coerceAtLeast(0)/1_000_000L
+            val rawAge=if(lastGnssNs==0L)null else (t-lastGnssNs).coerceAtLeast(0)/1_000_000L
+            val newStale=age==null || age>3000
+            if(newStale!=stale) {
+                stale=newStale
+                diag(if(stale)"gps_stale" else "gps_recovered","fix_age_ms=$age;raw_gnss_age_ms=$rawAge")
+            }
+            // Only refresh a stalled processed fix request when the raw receiver is alive.
+            // Rate limit, preserve the original listener, and never replay a cached fix.
+            if(newStale && (age==null || age>10000) && rawAge!=null && rawAge<3000 &&
+                t-lastRequestNs>=60_000_000_000L && location.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                try { requestGps("stale_fix_raw_gnss_alive") } catch(e:Exception) {diag("gps_request_failed",e.toString())}
+            }
+            diag("health","battery_percent=$battery;free_bytes=$storage;db_bytes=${store?.file?.length()};gps_enabled=${location.isProviderEnabled(LocationManager.GPS_PROVIDER)};interactive=$screen;app_resumed=$visible;fix_age_ms=$age;raw_gnss_age_ms=$rawAge;gps_stale=$newStale;battery_saver=${pm.isPowerSaveMode};device_idle=${pm.isDeviceIdleMode};thermal_status=${pm.currentThermalStatus}")
             store?.flush()
             val n=store?.counts?.entries?.joinToString(" · "){"${it.key}: ${it.value}"}?:""
-            val fix=if(lastFixNs==0L)"Waiting for GPS" else "GPS ±${fixAccuracy?: "?"} m · age ${(t-lastFixNs)/1_000_000_000}s"
+            val fix=if(lastFixNs==0L)"Waiting for GPS" else "${if(newStale) "GPS STALE" else "GPS"} ±${fixAccuracy?: "?"} m · age ${(t-lastFixNs)/1_000_000_000}s"
             status="$fix\nMagnetic field: ${magnetic?.let{String.format(java.util.Locale.US,"%.1f µT",it)}?:"unavailable"}\n$n"
             h.postDelayed(this,1000)
         }}
@@ -128,8 +179,15 @@ class RecorderService : Service(), SensorEventListener, LocationListener {
     }}
     override fun onAccuracyChanged(sensor:Sensor,accuracy:Int){safe{diag("sensor_accuracy","type=${sensor.type};accuracy=$accuracy")}}
     override fun onLocationChanged(l:Location){safe{
-        lastFixNs=l.elapsedRealtimeNanos;fixAccuracy=if(l.hasAccuracy())l.accuracy else null
-        store?.append("location",l.elapsedRealtimeNanos,now(),l.time,"android_location_fix","",listOf(
+        val arrival=now()
+        val flags=mutableListOf<String>()
+        if(l.elapsedRealtimeNanos<=lastFixNs)flags.add("non_increasing_fix_time")
+        if(arrival-l.elapsedRealtimeNanos>3_000_000_000L)flags.add("late_or_cached_fix")
+        if(l.elapsedRealtimeNanos>lastFixNs){lastFixNs=l.elapsedRealtimeNanos;fixAccuracy=if(l.hasAccuracy())l.accuracy else null}
+        if(lastFixArrivalNs>0 && arrival-lastFixArrivalNs>3_000_000_000L)
+            diag("gps_callback_gap","gap_ms=${(arrival-lastFixArrivalNs)/1_000_000L}")
+        lastFixArrivalNs=arrival
+        store?.append("location",l.elapsedRealtimeNanos,arrival,l.time,"android_location_fix",flags.joinToString(";"),listOf(
             l.latitude,l.longitude,if(l.hasAltitude())l.altitude else null,if(l.hasAltitude())"WGS84_ellipsoid" else null,
             if(l.hasSpeed())l.speed else null,if(l.hasBearing())l.bearing else null,if(l.hasAccuracy())l.accuracy else null,
             if(l.hasVerticalAccuracy())l.verticalAccuracyMeters else null,if(l.hasSpeedAccuracy())l.speedAccuracyMetersPerSecond else null,
@@ -143,6 +201,7 @@ class RecorderService : Service(), SensorEventListener, LocationListener {
         override fun onGnssMeasurementsReceived(event:GnssMeasurementsEvent){safe{
             val s=store?:return@safe;val c=event.clock;val arrival=now();val t=if(c.hasElapsedRealtimeNanos())c.elapsedRealtimeNanos else arrival
             val flag=if(c.hasElapsedRealtimeNanos())"" else "arrival_time_only"
+            lastGnssNs=arrival
             val id=++epoch
             s.append("gnss_epochs",t,arrival,utc(t),"system_anchor",flag,listOf(id,c.timeNanos,if(c.hasFullBiasNanos())c.fullBiasNanos else null,if(c.hasBiasNanos())c.biasNanos else null,if(c.hasBiasUncertaintyNanos())c.biasUncertaintyNanos else null,if(c.hasTimeUncertaintyNanos())c.timeUncertaintyNanos else null,if(c.hasLeapSecond())c.leapSecond else null,c.hardwareClockDiscontinuityCount,if(c.hasElapsedRealtimeNanos())c.elapsedRealtimeNanos else null,if(c.hasElapsedRealtimeUncertaintyNanos())c.elapsedRealtimeUncertaintyNanos else null),c.timeNanos,"gnss_receiver_ns")
             event.measurements.forEach{m->s.append("gnss_measurements",t,arrival,utc(t),"system_anchor",flag,listOf(id,m.constellationType,m.svid,if(m.hasCarrierFrequencyHz())m.carrierFrequencyHz else null,m.receivedSvTimeNanos,m.receivedSvTimeUncertaintyNanos,m.timeOffsetNanos,m.pseudorangeRateMetersPerSecond,m.pseudorangeRateUncertaintyMetersPerSecond,m.cn0DbHz,m.accumulatedDeltaRangeMeters,m.accumulatedDeltaRangeUncertaintyMeters,m.accumulatedDeltaRangeState,m.state,m.multipathIndicator),m.receivedSvTimeNanos,"sv_time_ns")}

@@ -1,4 +1,4 @@
-# Android alpha 0.1.1
+# Android alpha 0.1.2
 
 Android 10+; target API 35. Native Kotlin UI, foreground location service, partial wake lock, single capture handler, batched SQLite, ZIP export with CSV native streams and manifest. No Internet permission or external services.
 
@@ -17,7 +17,13 @@ For the first artifact, Gradle plugin dependency resolution failed in the hosted
 - ZIP manifest has row counts and stream-wide mean rate/gaps; combined calibrated and uncalibrated rows can overstate cadence, so analyse each variant independently. Raw GNSS measurement rows are per satellite, not epochs.
 
 ## Not yet implemented
-Boat-frame orientation/heading, true heading estimates, arbitrary mount calibration, detailed profiles, customizable sample rates, cumulative gap analysis, resuming same session after termination, full schedule reconciliation, standard 2 Hz export, Vakaros adapter and Python fusion. Interrupted DB exports retain committed batches and are labelled unfinalized. The initial S24 FE test failed at database setup; the 0.1.1 fix is compiled and verified, but successful physical phone/emulator recording remains untested. Locked-screen operation is designed for, not demonstrated. Use in training only until reliability and rules are verified.
+Boat-frame orientation/heading, true heading estimates, arbitrary mount calibration, detailed profiles, arbitrary/custom sample rates, cumulative gap analysis, resuming same session after termination, full schedule reconciliation, standard 2 Hz export, Vakaros adapter and Python fusion. Interrupted DB exports retain committed batches and are labelled unfinalized. The 0.1.1 build recorded on the Galaxy S24 FE with screen on and locked; raw GNSS and motion continued, but processed location stalled during stationary locked periods. 0.1.2 is compiled, not yet phone-tested. Use in training only until reliability and rules are verified.
 
 ## 0.1.1 hotfix
 Android rejected `execSQL("PRAGMA journal_mode=DELETE")` because that statement returns rows. Database initialization now uses `SQLiteDatabase.OpenParams.Builder` for journal and synchronous modes, performs schema/metadata creation in one transaction, and removes only a newly created failed database. Tested host SQLite DDL/insert/read smoke and Android APK compilation, signature verification, archive and alignment. The original debug key was unavailable, so export any existing recordings and uninstall 0.1.0 before installing 0.1.1. A new debug key is retained in private workspace scratch (not Git); continuity still depends on retaining that key.
+
+
+## 0.1.2
+Same debug certificate as 0.1.1: update in place (export important recordings first). Lossless compressed SQLite chunks; existing recordings stay exportable. CSV exports unchanged; the full profile requests prior sensor rates, balanced requests 50 Hz accel/gyro and 25 Hz mag/attitude/gravity/linear acceleration. Actual hardware rates can differ. Both preserve received observations. New GPS request is high-accuracy and unbatched on Android 12+, stale fix health and screen/app state diagnostics, rate-limited stale request refresh. Do not interpret stale coordinates as new observations.
+
+For comparison keep Full-rate checked. Repeat stationary outdoor screen-on 5 min, locked 10 min (knock at transition), walking 5 min, and export. Confirm an earlier recording can still export. After reviewing data, test balanced profile and long session. Tests: `tests/ChunkCodecTest.kt` runs on JVM with Kotlin compiler and stdlib (no Android dependencies).

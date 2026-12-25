@@ -21,6 +21,7 @@ class MainActivity:Activity() {
     private lateinit var event:EditText
     private lateinit var team:EditText
     private lateinit var start:Button
+    private lateinit var fullRate:CheckBox
     private lateinit var stop:Button
     private lateinit var list:LinearLayout
     private lateinit var markerBox:LinearLayout
@@ -37,6 +38,7 @@ class MainActivity:Activity() {
             timer.text=if(recording)String.format(Locale.US,"●  RECORDING   %02d:%02d:%02d",elapsed/3600,elapsed/60%60,elapsed%60) else "○  NOT RECORDING"
             timer.setTextColor(if(recording)Color.rgb(166,28,40) else teal)
             start.isEnabled=!recording&&!exporting
+            fullRate.isEnabled=!recording&&!exporting
             stop.isEnabled=recording;markerBox.visibility=if(recording) View.VISIBLE else View.GONE
             list.visibility=if(recording)View.GONE else View.VISIBLE
             if(!recording)refreshSessions()
@@ -55,7 +57,7 @@ class MainActivity:Activity() {
         val scroll=ScrollView(this).apply{fitsSystemWindows=true;addView(root)}
         setContentView(scroll)
         root.addView(label("Sailing Race Logger",27f).apply{setTypeface(null,android.graphics.Typeface.BOLD)})
-        root.addView(label("Android field test • 0.1.1 alpha",14f))
+        root.addView(label("Android field test • 0.1.2 alpha",14f))
         timer=label("○  NOT RECORDING",20f);root.addView(timer)
         state=label("Ready",15f);root.addView(state)
         root.addView(label("Boat and event",20f))
@@ -63,6 +65,9 @@ class MainActivity:Activity() {
         event=field("Shared event code",prefs.getString("event","")?:"")
         team=field("Team (optional)",prefs.getString("team","")?:"")
         root.addView(boat);root.addView(event);root.addView(team)
+        fullRate=CheckBox(this).apply{text="Full-rate sensors (recommended for comparison tests)";isChecked=prefs.getBoolean("full_rate",true);setTextColor(navy)}
+        root.addView(fullRate)
+        root.addView(label("Uncheck for balanced rates: 50 Hz acceleration/gyro and 25 Hz magnetic/attitude requested. Both retain all received GNSS and sensor observations.",13f))
         start=button("Start recording"){requestStart()};root.addView(start)
         stop=button("Stop and save"){AlertDialog.Builder(this).setTitle("End session?").setMessage("All races and prestarts remain in the session.").setNegativeButton("Keep recording",null).setPositiveButton("Stop"){_,_->command(RecorderService.STOP)}.show()};root.addView(stop)
         markerBox=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
@@ -99,9 +104,9 @@ class MainActivity:Activity() {
         if(RecorderService.active)return
         val lm=getSystemService(LOCATION_SERVICE) as android.location.LocationManager
         if(!lm.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER)){AlertDialog.Builder(this).setMessage("Turn on device location before recording.").setPositiveButton("Settings"){_,_->startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))}.setNegativeButton("Cancel",null).show();return}
-        getSharedPreferences("profile",MODE_PRIVATE).edit().putString("boat",boat.text.toString()).putString("event",event.text.toString()).putString("team",team.text.toString()).apply()
+        getSharedPreferences("profile",MODE_PRIVATE).edit().putString("boat",boat.text.toString()).putString("event",event.text.toString()).putString("team",team.text.toString()).putBoolean("full_rate",fullRate.isChecked).apply()
         try{
-            startForegroundService(Intent(this,RecorderService::class.java).setAction(RecorderService.START).putExtra("boat",boat.text.toString()).putExtra("event",event.text.toString()).putExtra("team",team.text.toString()))
+            startForegroundService(Intent(this,RecorderService::class.java).setAction(RecorderService.START).putExtra("boat",boat.text.toString()).putExtra("event",event.text.toString()).putExtra("team",team.text.toString()).putExtra("full_rate",fullRate.isChecked))
             start.isEnabled=false
         }catch(e:Exception){state.text="Could not start: ${e.message}"}
     }
@@ -146,5 +151,7 @@ class MainActivity:Activity() {
             runOnUiThread{exporting=false;Toast.makeText(this,result,Toast.LENGTH_LONG).show()}
         }.start()
     }
+    override fun onResume(){super.onResume();RecorderService.appVisible=true}
+    override fun onPause(){RecorderService.appVisible=false;super.onPause()}
     override fun onDestroy(){ui.removeCallbacksAndMessages(null);super.onDestroy()}
 }
