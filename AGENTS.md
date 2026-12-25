@@ -1,0 +1,13 @@
+# Coding agent instructions
+
+## Context
+Private Race Reports project, working app name Sailing Race Logger. Read SPECIFICATION.md, docs/DATA_CONTRACT.md, docs/FIELD_TEST_PLAN.md and PROGRESS.md before substantive changes. User wants Android AND iOS from the start, Firefly team/match racing in Ireland, no external hardware/Vakaros and minimal costs. Samsung S24 FE first owned test phone. Existing race report code stays separate.
+   
+## Workflow
+- Implement small independently testable milestones; preserve working changes and existing .gitignore. Avoid needless rewrites, speculative tactical features or costly model/infra choices. Update PROGRESS.md with tests run, evidence, remaining risks and next step. Prefer straightforward code with pinned dependencies; never claim a test or build ran unless it did.
+- Ask user only when genuine decisions or device actions needed (iOS signing/Mac availability, actual device tests, paid services, ambiguous changes to fields/requirements). Do not purchase anything, create a public release, enable paid cloud/CI usage, commit secrets or real telemetry recordings without explicit approval.
+- Share UI and contract across Flutter; time-sensitive capture and persistence native Kotlin/Swift, timestamp at source, not UI timer. Native platform capability differences explicit; no invented raw GNSS on iOS, no guaranteed background IMU sampling until proven. Verify official SDK docs when relevant. Do not abuse OS background modes.
+- Preserve lossless raw data, source timestamps, units, provenance, uncertainties, gaps. Independent streams, clock quality, versioned schema and calibrated boat frame. Distinguish missing from zero and estimated/interpolated from measured. Test angular/circular/quaternion conventions, marker and clock jumps, restart recovery, multi-device joining.
+- Record continuously independently of race intervals; prestart target and observed events distinct. Recording-only mode default; no tactical data when disabled. User consent and class/event compliance remain required; accuracy isn't sufficient for rule adjudication.
+- Python post-processing should be reproducible with tests, not duplicate algorithms on phone unless genuinely required. Synthetic fixtures only in repo. Store real exported data locally and share only with permission.
+- Use GitHub private repo and clear commits; keep platform build instructions and data contract current. Run available checks on both platforms, explicitly note unavailable simulator/real device tests. GitHub-hosted builds only within available free quota; no paid runner unless owner authorises.
