@@ -10,10 +10,10 @@ Last updated 2026-12-25 (specification revision 0.2).
 - [ ] Confirm proposed key defaults after first hardware tests (rates, countdown presets, min OS, storage).
 
 ## Phase 1 — Android technical proof
-- [ ] Create native Kotlin Android project, pinned tooling, minimal interface.
-- [ ] Native sensor/location foreground recording spike; record source timestamps and actual rates.
+- [x] Created native Kotlin Android project, pinned tooling, minimal UI.
+- [x] Implemented native sensor/location foreground recording spike with independent timestamps and sample health diagnostics; actual device cadence pending.
 - [ ] Build/test on owned Galaxy S24 FE and borrowed Android phones; verify locked-screen streams.
-- [ ] Set up repeatable free builds/tests and direct Android APK install.
+- [x] Compiled and debug-signed APK with Android SDK 35, Gradle-distributed Kotlin compiler 1.9.23, d8/aapt2; signature, zip alignment, archive integrity and manifest verified. Standard Gradle plugin resolution failed in hosted environment; direct build script provided. Install/test pending.
 
 ## Phase 2 — reliable Android MVP
 - [ ] Common schema and SQLite batched capture, segment recovery, availability and diagnostics.
@@ -38,4 +38,4 @@ Last updated 2026-12-25 (specification revision 0.2).
 - Different phones expose different rates/accuracies/clock information. Test alignment, don't claim raw GPS receiver time on iOS.
 - No Vakaros or surveyed ground truth. Accuracy validation limited to controlled tests, repeatability and observer comparisons initially. Uploaded historical CSV defines format, not a simultaneous truth reference.
 - Heel/trim sign conventions in the Vakaros export require confirmation before declaring semantic equivalence; column names and rate verified.
-- No source code, builds or actual device tests yet. Next task: Android technical spike and minimal installable capture.
+- Android alpha 0.1.0 code and privately delivered signed APK built; no device or emulator tests yet. Next: S24 FE installation, outdoor 10-minute screen-lock test, ZIP inspection, then two-hour test. Partial Phase 2 work: SQLite batch capture, ZIP, basic metadata and markers implemented; calibration, exact full contract, resume, standardized export and Python processing remain. See app/README.md. APK SHA-256: fb402311384b596ef7b8f94865f05cc7e4f280110ec4a7c96277014328f57af3.
