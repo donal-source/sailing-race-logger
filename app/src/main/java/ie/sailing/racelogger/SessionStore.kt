@@ -44,7 +44,7 @@ data class Sample(val stream: String, val seq: Long, val time: Long, val line: S
 class SessionStore(context: Context, val id: String, meta: JSONObject) : AutoCloseable {
     val segment = UUID.randomUUID().toString()
     val file = File(folder(context), "$id.sqlite")
-    private val db = SQLiteDatabase.openOrCreateDatabase(file, null)
+    private val db = openNewDatabase(file)
     private val buffer = ArrayList<Sample>(2048)
     private val sequence = mutableMapOf<String, Long>()
     val counts = mutableMapOf<String, Long>()
@@ -52,17 +52,26 @@ class SessionStore(context: Context, val id: String, meta: JSONObject) : AutoClo
     val last = mutableMapOf<String, Long>()
     val maxGap = mutableMapOf<String, Long>()
     init {
-        db.execSQL("PRAGMA journal_mode=DELETE")
-        db.execSQL("PRAGMA synchronous=FULL")
-        db.execSQL("CREATE TABLE meta(k TEXT PRIMARY KEY, v TEXT NOT NULL)")
-        db.execSQL("CREATE TABLE samples(stream TEXT NOT NULL, seq INTEGER NOT NULL, t INTEGER NOT NULL, line TEXT NOT NULL, PRIMARY KEY(stream,seq)) WITHOUT ROWID")
-        meta.put("session_id",id).put("segment_id",segment).put("schema_version","0.1-alpha")
-            .put("app_version","0.1.0-alpha").put("android_version",Build.VERSION.SDK_INT)
-            .put("device_model",Build.MANUFACTURER+" "+Build.MODEL)
-            .put("raw_coordinate_frame","Android device axes: x right, y toward top, z out of screen; rotation vector device to magnetic ENU")
-            .put("calibration_status","uncalibrated: no boat heading, heel or trim derived")
-        setMeta("manifest",meta.toString())
-        setMeta("state","recording")
+        try {
+            db.beginTransaction()
+            try {
+                db.execSQL("CREATE TABLE meta(k TEXT PRIMARY KEY, v TEXT NOT NULL)")
+                db.execSQL("CREATE TABLE samples(stream TEXT NOT NULL, seq INTEGER NOT NULL, t INTEGER NOT NULL, line TEXT NOT NULL, PRIMARY KEY(stream,seq)) WITHOUT ROWID")
+                meta.put("session_id",id).put("segment_id",segment).put("schema_version","0.1-alpha")
+                    .put("app_version","0.1.1-alpha").put("android_version",Build.VERSION.SDK_INT)
+                    .put("device_model",Build.MANUFACTURER+" "+Build.MODEL)
+                    .put("raw_coordinate_frame","Android device axes: x right, y toward top, z out of screen; rotation vector device to magnetic ENU")
+                    .put("calibration_status","uncalibrated: no boat heading, heel or trim derived")
+                setMeta("manifest",meta.toString())
+                setMeta("state","recording")
+                db.setTransactionSuccessful()
+            } finally { db.endTransaction() }
+        } catch (e: Exception) {
+            // This database belongs to a brand-new UUID; never remove an existing recording.
+            try { db.close() } catch (cleanup: Exception) { e.addSuppressed(cleanup) }
+            try { SQLiteDatabase.deleteDatabase(file) } catch (cleanup: Exception) { e.addSuppressed(cleanup) }
+            throw IllegalStateException("Session database initialization failed", e)
+        }
     }
     fun setMeta(k:String,v:String) { db.execSQL("INSERT OR REPLACE INTO meta VALUES (?,?)",arrayOf(k,v)) }
     fun append(stream:String, time:Long, arrival:Long, utc:Long?, source:String, flags:String, fields:List<Any?>, native:Any?=time, nativeUnit:String="ns") {
@@ -91,6 +100,21 @@ class SessionStore(context: Context, val id: String, meta: JSONObject) : AutoClo
     fun finish() { flush();setMeta("state","complete") }
     override fun close() { try { flush() } finally { db.close() } }
     companion object {
+        private fun openNewDatabase(file: File): SQLiteDatabase {
+            check(!file.exists()) { "Session ID already exists" }
+            // PRAGMA journal_mode returns rows, so execSQL is invalid on Android.
+            // Set both modes through Android's API (available from SDK 28).
+            val params = SQLiteDatabase.OpenParams.Builder()
+                .addOpenFlags(SQLiteDatabase.CREATE_IF_NECESSARY)
+                .setJournalMode(SQLiteDatabase.JOURNAL_MODE_DELETE)
+                .setSynchronousMode(SQLiteDatabase.SYNC_MODE_FULL)
+                .build()
+            return try { SQLiteDatabase.openDatabase(file, params) }
+            catch (e: Exception) {
+                try { SQLiteDatabase.deleteDatabase(file) } catch (cleanup: Exception) { e.addSuppressed(cleanup) }
+                throw IllegalStateException("Could not open new session database", e)
+            }
+        }
         fun folder(c:Context)=File(c.filesDir,"sessions").apply { mkdirs() }
         fun sessions(c:Context):List<File> = folder(c).listFiles { f -> f.extension=="sqlite" }?.sortedByDescending { it.lastModified() } ?: emptyList()
         fun export(file:File,out:OutputStream) {

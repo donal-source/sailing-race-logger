@@ -39,3 +39,9 @@ Last updated 2026-12-25 (specification revision 0.2).
 - No Vakaros or surveyed ground truth. Accuracy validation limited to controlled tests, repeatability and observer comparisons initially. Uploaded historical CSV defines format, not a simultaneous truth reference.
 - Heel/trim sign conventions in the Vakaros export require confirmation before declaring semantic equivalence; column names and rate verified.
 - Android alpha 0.1.0 code and privately delivered signed APK built; no device or emulator tests yet. Next: S24 FE installation, outdoor 10-minute screen-lock test, ZIP inspection, then two-hour test. Partial Phase 2 work: SQLite batch capture, ZIP, basic metadata and markers implemented; calibration, exact full contract, resume, standardized export and Python processing remain. See app/README.md. APK SHA-256: fb402311384b596ef7b8f94865f05cc7e4f280110ec4a7c96277014328f57af3.
+
+## 0.1.1 Android startup hotfix
+- User reported S24 FE startup failed: SQLite query-only error (code 0) immediately after Start recording.
+- Replaced row-returning PRAGMA execSQL with Android OpenParams journal/synchronous settings; transactional initialization and failed-new-file cleanup added.
+- Built versionCode 2, versionName 0.1.1-alpha; APK signature, ZIP and alignment verified; host SQLite schema/insert/read smoke passed. Android runtime recording retest pending.
+- New private debug signer differs from 0.1.0; user must uninstall first after exporting any needed data. No key committed. SHA-256 APK: 2c23da4d2378a4c54fc11688371d30106a7efb1ffc84b13206f48e01e2ddb5e0.

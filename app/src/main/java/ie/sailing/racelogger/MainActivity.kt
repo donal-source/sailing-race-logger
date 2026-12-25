@@ -55,7 +55,7 @@ class MainActivity:Activity() {
         val scroll=ScrollView(this).apply{fitsSystemWindows=true;addView(root)}
         setContentView(scroll)
         root.addView(label("Sailing Race Logger",27f).apply{setTypeface(null,android.graphics.Typeface.BOLD)})
-        root.addView(label("Android field test • 0.1.0 alpha",14f))
+        root.addView(label("Android field test • 0.1.1 alpha",14f))
         timer=label("○  NOT RECORDING",20f);root.addView(timer)
         state=label("Ready",15f);root.addView(state)
         root.addView(label("Boat and event",20f))

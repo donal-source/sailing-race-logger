@@ -1,4 +1,4 @@
-# Android alpha 0.1.0
+# Android alpha 0.1.1
 
 Android 10+; target API 35. Native Kotlin UI, foreground location service, partial wake lock, single capture handler, batched SQLite, ZIP export with CSV native streams and manifest. No Internet permission or external services.
 
@@ -17,4 +17,7 @@ For the first artifact, Gradle plugin dependency resolution failed in the hosted
 - ZIP manifest has row counts and stream-wide mean rate/gaps; combined calibrated and uncalibrated rows can overstate cadence, so analyse each variant independently. Raw GNSS measurement rows are per satellite, not epochs.
 
 ## Not yet implemented
-Boat-frame orientation/heading, true heading estimates, arbitrary mount calibration, detailed profiles, customizable sample rates, cumulative gap analysis, resuming same session after termination, full schedule reconciliation, standard 2 Hz export, Vakaros adapter and Python fusion. Interrupted DB exports retain committed batches and are labelled unfinalized. No physical phone/emulator test yet; locked-screen operation is designed for, not demonstrated. Use in training only until reliability and rules are verified.
+Boat-frame orientation/heading, true heading estimates, arbitrary mount calibration, detailed profiles, customizable sample rates, cumulative gap analysis, resuming same session after termination, full schedule reconciliation, standard 2 Hz export, Vakaros adapter and Python fusion. Interrupted DB exports retain committed batches and are labelled unfinalized. The initial S24 FE test failed at database setup; the 0.1.1 fix is compiled and verified, but successful physical phone/emulator recording remains untested. Locked-screen operation is designed for, not demonstrated. Use in training only until reliability and rules are verified.
+
+## 0.1.1 hotfix
+Android rejected `execSQL("PRAGMA journal_mode=DELETE")` because that statement returns rows. Database initialization now uses `SQLiteDatabase.OpenParams.Builder` for journal and synchronous modes, performs schema/metadata creation in one transaction, and removes only a newly created failed database. Tested host SQLite DDL/insert/read smoke and Android APK compilation, signature verification, archive and alignment. The original debug key was unavailable, so export any existing recordings and uninstall 0.1.0 before installing 0.1.1. A new debug key is retained in private workspace scratch (not Git); continuity still depends on retaining that key.

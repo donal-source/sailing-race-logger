@@ -16,11 +16,11 @@ rm -f "$OUT/classes.jar"
 (cd "$OUT/classes" && zip -q -r "$OUT/classes.jar" .)
 "$BT/d8" --min-api 29 --lib "$ANDROID" --output "$OUT/dex" "$OUT/classes.jar" "$LIB/kotlin-stdlib-1.9.23.jar"
 sed 's/<manifest /<manifest package="ie.sailing.racelogger" /' app/src/main/AndroidManifest.xml > "$OUT/AndroidManifest.xml"
-"$BT/aapt2" link -I "$ANDROID" --manifest "$OUT/AndroidManifest.xml" --min-sdk-version 29 --target-sdk-version 35 --version-code 1 --version-name 0.1.0-alpha -o "$OUT/unsigned.apk"
+"$BT/aapt2" link -I "$ANDROID" --manifest "$OUT/AndroidManifest.xml" --min-sdk-version 29 --target-sdk-version 35 --version-code 2 --version-name 0.1.1-alpha -o "$OUT/unsigned.apk"
 (cd "$OUT/dex" && zip -q -j "$OUT/unsigned.apk" classes*.dex)
 "$BT/zipalign" -f -p 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 KEY="${DEBUG_KEYSTORE:-$HOME/.android/debug.keystore}"
 if [[ ! -f "$KEY" ]]; then mkdir -p "$(dirname "$KEY")"; keytool -genkeypair -keystore "$KEY" -storepass android -keypass android -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000; fi
-"$BT/apksigner" sign --ks "$KEY" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out "$OUT/sailing-race-logger-0.1.0-alpha.apk" "$OUT/aligned.apk"
-"$BT/apksigner" verify --verbose "$OUT/sailing-race-logger-0.1.0-alpha.apk"
-"$BT/aapt" dump badging "$OUT/sailing-race-logger-0.1.0-alpha.apk" | head -15
+"$BT/apksigner" sign --ks "$KEY" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out "$OUT/sailing-race-logger-0.1.1-alpha.apk" "$OUT/aligned.apk"
+"$BT/apksigner" verify --verbose "$OUT/sailing-race-logger-0.1.1-alpha.apk"
+"$BT/aapt" dump badging "$OUT/sailing-race-logger-0.1.1-alpha.apk" | head -15
