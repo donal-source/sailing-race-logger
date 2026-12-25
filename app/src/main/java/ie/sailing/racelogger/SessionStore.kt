@@ -58,7 +58,7 @@ class SessionStore(context: Context, val id: String, meta: JSONObject) : AutoClo
                 db.execSQL("CREATE TABLE meta(k TEXT PRIMARY KEY, v TEXT NOT NULL)")
                 db.execSQL("CREATE TABLE sample_chunks(stream TEXT NOT NULL, first_seq INTEGER NOT NULL, row_count INTEGER NOT NULL, payload BLOB NOT NULL, PRIMARY KEY(stream,first_seq)) WITHOUT ROWID")
                 meta.put("session_id",id).put("segment_id",segment).put("schema_version","0.1-alpha")
-                    .put("storage_encoding","gzip_framed_chunks_v1").put("app_version","0.1.2-alpha").put("android_version",Build.VERSION.SDK_INT)
+                    .put("storage_encoding","gzip_framed_chunks_v1").put("app_version","0.1.3-alpha").put("android_version",Build.VERSION.SDK_INT)
                     .put("device_model",Build.MANUFACTURER+" "+Build.MODEL)
                     .put("raw_coordinate_frame","Android device axes: x right, y toward top, z out of screen; rotation vector device to magnetic ENU")
                     .put("calibration_status","uncalibrated: no boat heading, heel or trim derived")

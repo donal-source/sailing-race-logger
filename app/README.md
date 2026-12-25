@@ -1,4 +1,4 @@
-# Android alpha 0.1.2
+# Android alpha 0.1.3
 
 Android 10+; target API 35. Native Kotlin UI, foreground location service, partial wake lock, single capture handler, batched SQLite, ZIP export with CSV native streams and manifest. No Internet permission or external services.
 
@@ -27,3 +27,7 @@ Android rejected `execSQL("PRAGMA journal_mode=DELETE")` because that statement 
 Same debug certificate as 0.1.1: update in place (export important recordings first). Lossless compressed SQLite chunks; existing recordings stay exportable. CSV exports unchanged; the full profile requests prior sensor rates, balanced requests 50 Hz accel/gyro and 25 Hz mag/attitude/gravity/linear acceleration. Actual hardware rates can differ. Both preserve received observations. New GPS request is high-accuracy and unbatched on Android 12+, stale fix health and screen/app state diagnostics, rate-limited stale request refresh. Do not interpret stale coordinates as new observations.
 
 For comparison keep Full-rate checked. Repeat stationary outdoor screen-on 5 min, locked 10 min (knock at transition), walking 5 min, and export. Confirm an earlier recording can still export. After reviewing data, test balanced profile and long session. Tests: `tests/ChunkCodecTest.kt` runs on JVM with Kotlin compiler and stdlib (no Android dependencies).
+
+
+## 0.1.3
+Add optional mount ID and upright/starboard-down reference-pose markers; hold each steady for 8 seconds, no pitch change during heel. Offline Python calibration and baseline export described in [processing README](../processing/README.md). No live calibrated heading or heel yet. Use 0.1.2 for the controlled two-hour endurance test, then upgrade to 0.1.3 for calibration. Same signer verified. Android runtime for 0.1.3 pending.

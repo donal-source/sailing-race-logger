@@ -90,7 +90,7 @@ class RecorderService : Service(), SensorEventListener, LocationListener {
         eventCode=(intent.getStringExtra("event")?:"").trim().uppercase()
         fullRate=intent.getBooleanExtra("full_rate",true)
         val meta=JSONObject().put("device_id",device).put("boat_name",intent.getStringExtra("boat")?:"")
-            .put("event_code",eventCode).put("team_id",intent.getStringExtra("team")?:"").put("started_utc_ms",System.currentTimeMillis())
+            .put("mount_id",intent.getStringExtra("mount")?:"").put("event_code",eventCode).put("team_id",intent.getStringExtra("team")?:"").put("started_utc_ms",System.currentTimeMillis())
             .put("capture_profile",if(fullRate)"full" else "balanced")
             .put("requested_rates_hz",JSONObject().put("location",2).apply {
                 sensorSpecs.forEach { (_,name,hz)->put(name,requestedHz(name,hz)) }
@@ -210,6 +210,10 @@ class RecorderService : Service(), SensorEventListener, LocationListener {
     }
     private fun mark(type:String,seconds:Int){
         val s=store?:return;val t=now()
+        if(type=="calibration_upright" || type=="calibration_starboard_down"){
+            s.append("events",t,t,utc(t),"system_anchor","manual",listOf(UUID.randomUUID(),s.id,eventCode,"",type,t+2_000_000_000L,utc(t+2_000_000_000L),5,"hold fixed pose; analysis window begins 2 s after marker"))
+            s.flush();return
+        }
         if(type=="prestart_armed"){raceId=UUID.randomUUID().toString();currentTarget=t+seconds*1_000_000_000L}
         if(raceId.isEmpty() && type=="observed_start") raceId=UUID.randomUUID().toString()
         val target=if(type=="prestart_armed")currentTarget else null

@@ -20,6 +20,7 @@ class MainActivity:Activity() {
     private lateinit var boat:EditText
     private lateinit var event:EditText
     private lateinit var team:EditText
+    private lateinit var mount:EditText
     private lateinit var start:Button
     private lateinit var fullRate:CheckBox
     private lateinit var stop:Button
@@ -39,6 +40,7 @@ class MainActivity:Activity() {
             timer.setTextColor(if(recording)Color.rgb(166,28,40) else teal)
             start.isEnabled=!recording&&!exporting
             fullRate.isEnabled=!recording&&!exporting
+            mount.isEnabled=!recording
             stop.isEnabled=recording;markerBox.visibility=if(recording) View.VISIBLE else View.GONE
             list.visibility=if(recording)View.GONE else View.VISIBLE
             if(!recording)refreshSessions()
@@ -57,7 +59,7 @@ class MainActivity:Activity() {
         val scroll=ScrollView(this).apply{fitsSystemWindows=true;addView(root)}
         setContentView(scroll)
         root.addView(label("Sailing Race Logger",27f).apply{setTypeface(null,android.graphics.Typeface.BOLD)})
-        root.addView(label("Android field test • 0.1.2 alpha",14f))
+        root.addView(label("Android field test • 0.1.3 alpha",14f))
         timer=label("○  NOT RECORDING",20f);root.addView(timer)
         state=label("Ready",15f);root.addView(state)
         root.addView(label("Boat and event",20f))
@@ -65,6 +67,9 @@ class MainActivity:Activity() {
         event=field("Shared event code",prefs.getString("event","")?:"")
         team=field("Team (optional)",prefs.getString("team","")?:"")
         root.addView(boat);root.addView(event);root.addView(team)
+        mount=field("Mount ID (e.g. port-v1)",prefs.getString("mount","")?:"")
+        root.addView(mount)
+        root.addView(label("Use a new mount ID if the phone or bracket is moved. Boat and phone identity are saved separately.",13f))
         fullRate=CheckBox(this).apply{text="Full-rate sensors (recommended for comparison tests)";isChecked=prefs.getBoolean("full_rate",true);setTextColor(navy)}
         root.addView(fullRate)
         root.addView(label("Uncheck for balanced rates: 50 Hz acceleration/gyro and 25 Hz magnetic/attitude requested. Both retain all received GNSS and sensor observations.",13f))
@@ -77,9 +82,13 @@ class MainActivity:Activity() {
         markerBox.addView(button("Cancel prestart"){marker("prestart_cancelled",0)})
         markerBox.addView(button("Mark observed start"){marker("observed_start",0)})
         markerBox.addView(button("Mark finish"){marker("race_finish",0)})
+        markerBox.addView(label("Mount calibration (before sailing)",18f))
+        markerBox.addView(label("With phone fixed in bracket, hold boat upright. Press the marker, then hold still for at least 8 seconds. Repeat with starboard side lowered 10–60° and no added pitch. Offline processing checks stability.",13f))
+        markerBox.addView(button("Mark upright pose"){marker("calibration_upright",0)})
+        markerBox.addView(button("Mark starboard-down pose"){marker("calibration_starboard_down",0)})
         root.addView(markerBox)
         root.addView(label("Before sailing",18f))
-        root.addView(label("Use precise location, allow notifications, then test outdoors with the screen locked. Check Samsung battery settings if sampling stops. This build records raw phone axes; boat heading, heel and trim calibration are not yet implemented.",14f))
+        root.addView(label("Use precise location, allow notifications, then test outdoors with the screen locked. Check Samsung battery settings if sampling stops. This build records raw phone axes; calibration markers allow offline boat heading, heel and trim estimation; no live readings.",14f))
         root.addView(button("Open app settings"){startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:$packageName")))})
         root.addView(label("Saved sessions",20f))
         list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};root.addView(list)
@@ -104,9 +113,9 @@ class MainActivity:Activity() {
         if(RecorderService.active)return
         val lm=getSystemService(LOCATION_SERVICE) as android.location.LocationManager
         if(!lm.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER)){AlertDialog.Builder(this).setMessage("Turn on device location before recording.").setPositiveButton("Settings"){_,_->startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))}.setNegativeButton("Cancel",null).show();return}
-        getSharedPreferences("profile",MODE_PRIVATE).edit().putString("boat",boat.text.toString()).putString("event",event.text.toString()).putString("team",team.text.toString()).putBoolean("full_rate",fullRate.isChecked).apply()
+        getSharedPreferences("profile",MODE_PRIVATE).edit().putString("boat",boat.text.toString()).putString("event",event.text.toString()).putString("team",team.text.toString()).putBoolean("full_rate",fullRate.isChecked).putString("mount",mount.text.toString()).apply()
         try{
-            startForegroundService(Intent(this,RecorderService::class.java).setAction(RecorderService.START).putExtra("boat",boat.text.toString()).putExtra("event",event.text.toString()).putExtra("team",team.text.toString()).putExtra("full_rate",fullRate.isChecked))
+            startForegroundService(Intent(this,RecorderService::class.java).setAction(RecorderService.START).putExtra("boat",boat.text.toString()).putExtra("event",event.text.toString()).putExtra("team",team.text.toString()).putExtra("full_rate",fullRate.isChecked).putExtra("mount",mount.text.toString().trim()))
             start.isEnabled=false
         }catch(e:Exception){state.text="Could not start: ${e.message}"}
     }
@@ -114,7 +123,7 @@ class MainActivity:Activity() {
     private fun marker(type:String,seconds:Int){
         if(!RecorderService.active)return
         startService(Intent(this,RecorderService::class.java).setAction(RecorderService.MARK).putExtra("type",type).putExtra("seconds",seconds))
-        Toast.makeText(this,"Marker requested",Toast.LENGTH_SHORT).show()
+        Toast.makeText(this,if(type.startsWith("calibration_"))"Pose marked — hold still for 8 seconds" else "Marker requested",Toast.LENGTH_SHORT).show()
     }
     private fun refreshSessions(){
         val sessions=SessionStore.sessions(this)
