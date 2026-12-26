@@ -65,6 +65,24 @@ def boat_attitude(q,axes):
     heel=math.degrees(math.atan2(p[2],u[2]))
     return heading,heel,pitch
 
+def ios_boat_attitude(gravity, magnetic, axes):
+    """Use matched iOS up vector and calibrated field, not native quaternion frame assumptions."""
+    u=unit(gravity)
+    f,p,z=axes
+    pitch=math.degrees(math.asin(max(-1,min(1,dot(f,u)))))
+    if abs(pitch)>85:
+        return None,None,pitch
+    heel=math.degrees(math.atan2(dot(p,u),dot(z,u)))
+    if magnetic is None:
+        return None,heel,pitch
+    horizontal=tuple(x-dot(magnetic,u)*y for x,y in zip(magnetic,u))
+    if norm(horizontal)<1:  # no stable horizontal field; do not infer heading
+        return None,heel,pitch
+    north=unit(horizontal)
+    east=cross(north,u)
+    heading=math.degrees(math.atan2(dot(f,east),dot(f,north)))%360
+    return (0.0 if heading>=360 else heading),heel,pitch
+
 def number(row,key):
     try:
         v=float(row[key])
@@ -130,6 +148,8 @@ class Clock:
 
 def make_clock(rec,source):
     if source=="gnss":
+        if rec.manifest.get("platform")=="ios":
+            raise ValueError("iOS does not expose raw GNSS clocks; explicitly choose --clock system (uncalibrated OS time)")
         anchors=[a for r in rec.rows("gnss_epochs") if (a:=clock_anchor(r)) is not None]
     else:
         anchors=[]
@@ -137,6 +157,7 @@ def make_clock(rec,source):
             if r["kind"]!="clock_anchor": continue
             d=dict(x.split("=",1) for x in r["detail"].split(";") if "=" in x)
             if "wall_ms" in d and "elapsed_ns" in d:
+                if rec.manifest.get("platform")=="ios" and not 0<=int(d.get("pair_bracket_ns","0"))<=20_000_000: continue
                 anchors.append((int(d["elapsed_ns"]),int(d["wall_ms"])*1_000_000,0,0))
     return Clock(anchors,source)
 
@@ -146,7 +167,7 @@ def pose_window(rec,start,duration):
         t=timestamp(r)
         if start_ns is None: start_ns=t+round(start*NS)
         if start_ns<=t<start_ns+duration*NS:
-            if "unreliable" not in r["quality_flags"]: g.append((t,vector(r)))
+            if not r["quality_flags"]: g.append((t,vector(r)))
     if len(g)<max(20,duration*10) or g[-1][0]-g[0][0]<(duration-.2)*NS:
         raise ValueError("Insufficient reliable gravity data in pose window")
     avg=tuple(statistics.mean(v[i] for _,v in g) for i in range(3))
@@ -154,7 +175,7 @@ def pose_window(rec,start,duration):
     if not 8.5<=norm(avg)<=11 or spread>3:
         raise ValueError(f"Pose insufficiently stable: gravity angular spread {spread:.2f} degrees")
     for r in rec.rows("gyro"):
-        if r["variant"]=="calibrated_api" and start_ns<=timestamp(r)<start_ns+duration*NS:
+        if r["variant"]==("raw_api" if rec.manifest.get("platform")=="ios" else "calibrated_api") and not r["quality_flags"] and start_ns<=timestamp(r)<start_ns+duration*NS:
             motion.append(norm(vector(r)))
     if len(motion)<duration*10 or max(motion)>0.15:
         raise ValueError("Boat/phone moved during reference pose or gyro coverage insufficient")
@@ -251,7 +272,12 @@ def export(rec,args):
         if len(axes)!=3 or any(len(a)!=3 for a in axes) or any(abs(norm(a)-1)>1e-6 for a in axes) or any(abs(dot(axes[i],axes[j]))>1e-6 for i in range(3) for j in range(i)) or dot(cross(axes[0],axes[1]),axes[2])<.999999:
             raise ValueError("Invalid calibration rotation")
     loc=Series(r for r in rec.rows("location") if not r["quality_flags"] and number(r,"lat_deg") is not None and number(r,"lon_deg") is not None)
-    att=Series(r for r in rec.rows("attitude") if r["native_reference_frame"]=="android_rotation_vector_magnetic_ENU")
+    ios=rec.manifest.get("platform")=="ios"
+    if ios and axes:
+        gravity=Series(r for r in rec.rows("gravity") if not r["quality_flags"] and all(number(r,k) is not None for k in ("x","y","z")))
+        mag=Series(r for r in rec.rows("magnetometer") if r["variant"]=="calibrated_api" and not r["quality_flags"] and all(number(r,k) is not None for k in ("x","y","z")))
+    elif not ios:
+        att=Series(r for r in rec.rows("attitude") if r["native_reference_frame"]=="android_rotation_vector_magnetic_ENU")
     count=0; positions=0; orientations=0; missing_clock=0
     with open(args.output,"x",encoding="utf-8",newline="") as f:
         writer=csv.DictWriter(f,FIELDS);writer.writeheader()
@@ -259,7 +285,7 @@ def export(rec,args):
             t=clock.time_at(utc)
             row={"timestamp":iso(utc),"utc_epoch_ns":utc,"monotonic_ns":t,"clock_source":args.clock+"_estimated" if t is not None else "unavailable",
                  "position_source":"missing","orientation_source":"missing","position_reference":"phone_antenna","calibration_id":cal["id"] if cal else None}
-            flags=[]
+            flags=["ios_system_clock_unvalidated","ios_location_wall_mapped"] if ios else []
             if t is None: missing_clock+=1;flags.append("clock_gap")
             else:
                 pair=loc.bracket(t,2_500_000_000)
@@ -273,7 +299,22 @@ def export(rec,args):
                     row["horizontal_accuracy_m"]=max(acc) if all(a is not None for a in acc) else None
                     positions+=1
                 else:flags.append("position_gap")
-                if axes:
+                if axes and ios:
+                    nearest=gravity.nearest(t,100_000_000)
+                    if nearest:
+                        a,age=nearest
+                        # Calibrated magnetic and gravity are emitted from the same
+                        # Core Motion callback, require exact source-time match.
+                        m=mag.nearest(timestamp(a),0)
+                        if 8.5<=norm(vector(a))<=11:
+                            head,heel,pitch=ios_boat_attitude(vector(a),vector(m[0]) if m else None,axes)
+                            row.update(orientation_source="nearest_ios_gravity_magnetic_estimate",orientation_age_ms=age,heading_magnetic_deg=head,heel=heel,trim=pitch)
+                            if head is not None and args.declination is not None:row["hdg_true"]=(head+args.declination)%360
+                            else:flags.append("true_heading_unavailable")
+                            flags.append("magnetic_heading_unvalidated" if head is not None else "magnetic_heading_unavailable")
+                            orientations+=1
+                    if row["orientation_source"]=="missing":flags.append("orientation_gap_or_unreliable")
+                elif axes:
                     nearest=att.nearest(t,100_000_000)
                     if nearest:
                         a,age=nearest

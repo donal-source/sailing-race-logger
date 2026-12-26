@@ -72,6 +72,51 @@ class MathTests(unittest.TestCase):
             for x,y in zip(a,b):self.assertAlmostEqual(x,y)
         with self.assertRaises(ValueError):
             p.calibration(Fixture(),SimpleNamespace(upright=2,starboard=12,duration=5,mount_id="other"))
+    def test_ios_vectors_cardinals_and_tilt(self):
+        axes=((1,0,0),(0,1,0),(0,0,1))
+        for magnetic,heading in [((1,0,0),0),((0,1,0),90),((-1,0,0),180),((0,-1,0),270)]:
+            actual,heel,pitch=p.ios_boat_attitude((0,0,9.81),magnetic,axes)
+            self.assertAlmostEqual(actual,heading);self.assertAlmostEqual(heel,0);self.assertAlmostEqual(pitch,0)
+        a=.3
+        h,heel,pitch=p.ios_boat_attitude((0,9.81*math.sin(a),9.81*math.cos(a)),None,axes)
+        self.assertIsNone(h);self.assertAlmostEqual(heel,math.degrees(a));self.assertAlmostEqual(pitch,0)
+        h,heel,pitch=p.ios_boat_attitude((9.81*math.sin(a),0,9.81*math.cos(a)),None,axes)
+        self.assertAlmostEqual(pitch,math.degrees(a));self.assertAlmostEqual(heel,0)
+        self.assertIsNone(p.ios_boat_attitude((0,0,9.81),(0,0,50),axes)[0])
+    def test_ios_archive_system_clock_and_calibration(self):
+        with tempfile.TemporaryDirectory() as d:
+            z=Path(d)/"ios.zip";out=Path(d)/"derived.csv";calpath=Path(d)/"cal.json"
+            base=1_798_000_000_000_000_000
+            manifest={"schema_version":"0.1-alpha","platform":"ios","segment_id":"s","session_id":"fixture","device_id":"synthetic","boat_name":"Firefly","mount_id":"test-mount","state":"complete","streams":{}}
+            def write(archive,name,rows,empty_fields=()):
+                f=io.StringIO()
+                rows=[dict(segment_id="s",seq=i+1,**row) for i,row in enumerate(rows)]
+                w=csv.DictWriter(f,rows[0].keys() if rows else ["segment_id","seq",*empty_fields]);w.writeheader();w.writerows(rows)
+                archive.writestr(name+".csv",f.getvalue());manifest["streams"][name]={"rows":len(rows)}
+            def v(t,x,y,z,**kw):
+                return dict(monotonic_ns=t,quality_flags="",x=x,y=y,z=z,**kw)
+            with zipfile.ZipFile(z,"w") as a:
+                write(a,"gnss_epochs",[],["monotonic_ns"])
+                write(a,"diagnostics",[dict(monotonic_ns=i*p.NS,kind="clock_anchor",detail=f"wall_ms={base//1_000_000+i*1000};elapsed_ns={i*p.NS}") for i in range(20)])
+                write(a,"location",[dict(monotonic_ns=i*p.NS,quality_flags="",lat_deg=52,lon_deg=-6,sog_mps=1,cog_true_deg=90,h_acc_m=2) for i in range(20)])
+                write(a,"events",[dict(marker_type="calibration_upright",target_monotonic_ns=2*p.NS),dict(marker_type="calibration_starboard_down",target_monotonic_ns=10*p.NS)])
+                write(a,"gravity",[v(i*20_000_000,0,0 if i<450 else 9.81*math.sin(.3),9.81 if i<450 else 9.81*math.cos(.3)) for i in range(950)])
+                write(a,"gyro",[v(i*20_000_000,0,0,0,variant="raw_api") for i in range(950)])
+                write(a,"magnetometer",[v(i*20_000_000,0,40,0,variant="calibrated_api") for i in range(450)]) # no usable heading after 9 s
+                a.writestr("manifest.json",json.dumps(manifest))
+            r=p.Recording(z)
+            with self.assertRaisesRegex(ValueError,"--clock system"):p.make_clock(r,"gnss")
+            cal=p.calibration(r,SimpleNamespace(upright=None,starboard=None,duration=5,mount_id=None))
+            calpath.write_text(json.dumps(cal))
+            result=p.export(r,SimpleNamespace(clock="system",calibration=str(calpath),declination=None,output=str(out)))
+            r.close()
+            with out.open() as f: rows=list(csv.DictReader(f))
+            self.assertGreater(result["orientation_rows"],30)
+            self.assertAlmostEqual(float(rows[4]["heading_magnetic_deg"]),90)
+            self.assertAlmostEqual(float(rows[25]["heel"]),math.degrees(.3))
+            self.assertEqual(rows[25]["heading_magnetic_deg"],"")
+            self.assertIn("ios_system_clock_unvalidated",rows[4]["quality_flags"])
+            self.assertEqual(rows[4]["orientation_source"],"nearest_ios_gravity_magnetic_estimate")
     def test_export_fixture(self):
         with tempfile.TemporaryDirectory() as d:
             z=Path(d)/"fixture.zip";out=Path(d)/"out.csv"

@@ -1,0 +1,22 @@
+name: iOS unsigned compile check
+# Manual only: owner must verify included macOS minutes before running.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: xcodebuild -version
+      - name: Build simulator
+        run: xcodebuild -project ios/SailingRaceLogger.xcodeproj -scheme SailingRaceLogger -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO -derivedDataPath "$RUNNER_TEMP/srl-sim" build
+      - name: Build unsigned iPhone
+        run: xcodebuild -project ios/SailingRaceLogger.xcodeproj -scheme SailingRaceLogger -configuration Debug -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -derivedDataPath "$RUNNER_TEMP/srl-device" build
+      - name: Offline processor tests
+        run: PYTHONPATH=processing python3 -m unittest discover -s processing/tests -v
+      - name: Native compression tests
+        run: python3 ios/tests/test_zip.py

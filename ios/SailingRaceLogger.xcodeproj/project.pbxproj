@@ -1,0 +1,36 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+		000000000000000000000001 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SailingRaceLoggerApp.swift; sourceTree = "<group>"; };
+		000000000000000000000002 = { isa = PBXBuildFile; fileRef = 000000000000000000000001; };
+		000000000000000000000003 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Recorder.swift; sourceTree = "<group>"; };
+		000000000000000000000004 = { isa = PBXBuildFile; fileRef = 000000000000000000000003; };
+		000000000000000000000005 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStore.swift; sourceTree = "<group>"; };
+		000000000000000000000006 = { isa = PBXBuildFile; fileRef = 000000000000000000000005; };
+		000000000000000000000007 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Schema.swift; sourceTree = "<group>"; };
+		000000000000000000000008 = { isa = PBXBuildFile; fileRef = 000000000000000000000007; };
+		000000000000000000000009 = { isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = Zip.c; sourceTree = "<group>"; };
+		00000000000000000000000A = { isa = PBXBuildFile; fileRef = 000000000000000000000009; };
+		00000000000000000000000B = { isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Zip.h; sourceTree = "<group>"; };
+		00000000000000000000000C = { isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		00000000000000000000000D = { isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SailingRaceLogger.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		00000000000000000000000E = { isa = PBXGroup; children = (000000000000000000000001, 000000000000000000000003, 000000000000000000000005, 000000000000000000000007, 000000000000000000000009, 00000000000000000000000B, 00000000000000000000000C, ); path = SailingRaceLogger; sourceTree = "<group>"; };
+		00000000000000000000000F = { isa = PBXGroup; children = (00000000000000000000000D, ); name = Products; sourceTree = "<group>"; };
+		000000000000000000000010 = { isa = PBXGroup; children = (00000000000000000000000E, 00000000000000000000000F, ); sourceTree = "<group>"; };
+		000000000000000000000011 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (000000000000000000000002, 000000000000000000000004, 000000000000000000000006, 000000000000000000000008, 00000000000000000000000A, ); runOnlyForDeploymentPostprocessing = 0; };
+		000000000000000000000012 = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		000000000000000000000013 = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		000000000000000000000014 = { isa = XCBuildConfiguration; buildSettings = { CLANG_ENABLE_MODULES = YES; IPHONEOS_DEPLOYMENT_TARGET = 16.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; ENABLE_TESTABILITY = YES; }; name = Debug; };
+		000000000000000000000015 = { isa = XCBuildConfiguration; buildSettings = { CODE_SIGN_STYLE = Automatic; DEVELOPMENT_TEAM = ""; PRODUCT_BUNDLE_IDENTIFIER = ie.sailing.racelogger.ios; PRODUCT_NAME = "$(TARGET_NAME)"; INFOPLIST_FILE = SailingRaceLogger/Info.plist; GENERATE_INFOPLIST_FILE = NO; TARGETED_DEVICE_FAMILY = 1; SWIFT_OBJC_BRIDGING_HEADER = SailingRaceLogger/Zip.h; OTHER_LDFLAGS = ("$(inherited)", "-lz", "-lsqlite3"); SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; }; name = Debug; };
+		000000000000000000000016 = { isa = XCBuildConfiguration; buildSettings = { CLANG_ENABLE_MODULES = YES; IPHONEOS_DEPLOYMENT_TARGET = 16.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; SWIFT_OPTIMIZATION_LEVEL = "-O"; }; name = Release; };
+		000000000000000000000017 = { isa = XCBuildConfiguration; buildSettings = { CODE_SIGN_STYLE = Automatic; DEVELOPMENT_TEAM = ""; PRODUCT_BUNDLE_IDENTIFIER = ie.sailing.racelogger.ios; PRODUCT_NAME = "$(TARGET_NAME)"; INFOPLIST_FILE = SailingRaceLogger/Info.plist; GENERATE_INFOPLIST_FILE = NO; TARGETED_DEVICE_FAMILY = 1; SWIFT_OBJC_BRIDGING_HEADER = SailingRaceLogger/Zip.h; OTHER_LDFLAGS = ("$(inherited)", "-lz", "-lsqlite3"); SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; }; name = Release; };
+		000000000000000000000018 = { isa = XCConfigurationList; buildConfigurations = (000000000000000000000014, 000000000000000000000016, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		000000000000000000000019 = { isa = XCConfigurationList; buildConfigurations = (000000000000000000000015, 000000000000000000000017, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		00000000000000000000001A = { isa = PBXNativeTarget; buildConfigurationList = 000000000000000000000019; buildPhases = (000000000000000000000011, 000000000000000000000012, 000000000000000000000013, ); buildRules = (); dependencies = (); name = SailingRaceLogger; productName = SailingRaceLogger; productReference = 00000000000000000000000D; productType = "com.apple.product-type.application"; };
+		00000000000000000000001B = { isa = PBXProject; attributes = { LastSwiftUpdateCheck = 1600; LastUpgradeCheck = 1600; }; buildConfigurationList = 000000000000000000000018; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base); mainGroup = 000000000000000000000010; productRefGroup = 00000000000000000000000F; projectDirPath = ""; projectRoot = ""; targets = (00000000000000000000001A, ); };
+	};
+	rootObject = 00000000000000000000001B;
+}

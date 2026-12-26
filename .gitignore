@@ -33,3 +33,15 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# iOS / Xcode local state and signing artifacts
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.ipa
+*.xcarchive/
+*.mobileprovision
+*.p12
+*.cer
+*.sqlite
+*.sqlite-journal

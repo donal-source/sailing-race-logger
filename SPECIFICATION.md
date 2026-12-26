@@ -1,6 +1,8 @@
 # Product and technical specification (v0.2)
 Updated 2026-12-25. Requirements derived from Donal's answers; proposed engineering defaults explicitly identified below. Revision 0.2 prioritizes an Android-first prototype after the owner confirmed there is no Mac available; iOS remains a future platform.
 
+**2026-12-26 update:** owner authorized proceeding with iOS now. Android remains the working implementation; native Swift source milestone for iOS 16+ is in `ios/`. This supersedes historical statements below deferring iOS implementation. Free development signing or a separately approved TestFlight route, macOS compilation and physical-device validation remain pending. No new expenditure authorized. Shared Python processing supports explicit system-clock export and vector-based iOS orientation. See `ios/README.md` and `PROGRESS.md`.
+
 ## 1. Objective and scope
 Build a boat-independent offline mobile telemetry logger to collect consistent datasets from multiple boats during races and training, then analyse them on a laptop. This is a private tool accompanying Donal's analysis/coaching services, not an app-store business. First use is Firefly dinghy team/match racing in Ireland; later fleet, recreational, inshore and potentially other racing. Prioritise fast access to real field data over sophisticated displays or algorithms.
 

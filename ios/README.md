@@ -1,0 +1,30 @@
+# Sailing Race Logger — iOS 0.1.3 alpha (source milestone)
+
+Native SwiftUI / Core Location / Core Motion app, iOS 16+ on iPhone. Same repository and 0.1-alpha CSV interface as Android. No third-party SDK, network service, paid account, public distribution, or external receiver required by the app. **Not yet Xcode-compiled, signed, installed or tested on a handset.** Do not use for racing before verifying data continuity on the chosen phone.
+
+## Compile and install
+- Open `ios/SailingRaceLogger.xcodeproj` on a Mac with a compatible Xcode, select the SailingRaceLogger scheme. Build for an iOS Simulator (UI only, no representative physical sensor test) or iPhone.
+- Unsigned build: `xcodebuild -project ios/SailingRaceLogger.xcodeproj -scheme SailingRaceLogger -configuration Debug -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build`. This does **not** make an installable IPA.
+- On a connected iPhone: Xcode Settings → Accounts (sign into your own Apple Account), target Signing & Capabilities → select your Personal Team and automatic signing, change the bundle ID if required. Select the physical phone and Run; follow the device trust/Developer Mode instructions. Never share credentials, signing certificates or keys in Git. Free personal provisioning expires after seven days and is limited; for wider private testing a paid Apple Developer Program account and TestFlight can be considered later. No purchase authorized.
+- A manually dispatched GitHub Actions workflow `iOS unsigned compile check` is provided for simulator and device compilation on macOS. Check Settings → Billing and available included Actions minutes before running; do not enable paid usage. No automatic macOS jobs on push. CI cannot prove locked-screen capture or install an unsigned build.
+
+## First physical test
+1. Enable precise location when prompted. Enter boat/mount/event/team. Start full-rate recording outdoors in a dry open-sky location. First test 3 minutes with screen visible, next 5 minutes locked, then 3 minutes with other apps in use while walking safely; stop/save/export ZIP. Note exact approximate phase times, model and iOS version.
+2. Repeat if necessary with Keep screen awake enabled and app visible (dim manually). Locked-screen inertial / pressure delivery is not guaranteed by using background location. Explicitly document any gaps. Do not rely on force-quit recovery of uncommitted samples.
+3. Enter unique mount ID. Mark upright on a rigid board, hold still 8 seconds; mark starboard-down 10–60° and hold 8 seconds; then repeat port, starboard, bow up/down and horizontal turns. Compare with Android on the same board. Record shared motions, not merely independent button presses. Outdoor GPS away from buildings first.
+4. Only after short trials, run the two-hour endurance protocol. Interrupt test: stop by force quitting; reopen, export existing session (state interrupted_or_unfinalized, committed chunks preserved), start a new session. Resume as same-session segment is not implemented.
+5. Prestart marker stores start target; a derived scheduled-start event is written when worker next runs, never claimed observed. Finish doesn't stop continuous recording. An armed target may remain in history even if stopped/killed before it expires. Explicit observed start and cancel are available.
+
+## Capture and limitations
+- Core Location best-for-navigation, native callback cadence; speed/course/accuracy/approximate mean-sea-level altitude. Dates are system timestamps, not raw GPS time. Each fix mapped to system uptime from contemporaneous reception wall/monotonic pair; unknown absolute uncertainty, stale/invalid/pre-session/nonmonotonic/clock-step fixes flagged. Native source timestamp retained. No raw receiver/satellite measurements or GNSS clock on iOS; header-only streams marked unsupported.
+- Core Motion raw API acceleration/gyro requested 100Hz, mag/attitude 50Hz (balanced 50/25). Fused gravity, user acceleration, calibrated magnetic field, native attitude quaternion, barometer and CLHeading where available. Hardware/OS determine effective rates. Apple raw acceleration and user acceleration converted from g using 9.80665, original sign retained; iOS gravity negated to the shared device-up convention (required for mount calibration), source explicitly recorded. Native quaternion retains Apple reference frame; no assumed equivalence with Android quaternion. For iOS baseline Python uses matched calibrated magnetic field and gravity vectors; heading may be absent even while heel/pitch available, accuracy not proven. CLHeading is device top, not boat heading.
+- Native motion boot timestamps retained as seconds and converted to ns; common systemUptime origin is provisional, cross-checks flag implausible future/late timing. Periodic system anchors and app lifecycle, free space/thermal/low-power/last sample ages recorded. No guaranteed GNSS-quality synchronization. Use explicit `--clock system` when exporting. Do not compare Android GNSS and iOS system time without measuring offset/uncertainty.
+- Compression: per-stream zlib CSV chunks, SQLite full-sync small transactions, flush every second or 2048 queued rows; ZIP deflate streaming without loading whole sessions, canonical headers plus heading stream. ZIP32 limit <4GB per entry/archive; long recordings require sufficient private storage. Interrupted files remain exportable at last committed chunk (actual device recovery test pending). iOS data stays local, excludes session folder from backup. No saved calibration transform on handset, live dashboard, external sensors, fleet management, Vakaros adapter or advanced sensor fusion.
+- Minimum OS chosen iOS 16 to balance available borrowed devices and API support. Real compile/device testing still required. App name/bundle ID working defaults. No Android app changes.
+
+## Local checks
+```sh
+PYTHONPATH=processing python3 -m unittest discover -s processing/tests -v
+python3 ios/tests/test_zip.py
+```
+Second test requires C compiler and zlib; tests portable C compression and streaming ZIP output via Python zipfile, not Swift or iOS execution.

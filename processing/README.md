@@ -34,6 +34,14 @@ If using a separate calibration recording from the same unchanged mount, supply 
 
 UTC grid uses Android GNSS elapsed-realtime receiver anchors with integer GPS epoch/leap/bias conversion; no extrapolation, no bridging >3 s, discontinuity or offset step >20 ms. Requires receiver bias and leap second; does not silently substitute wall clock. `--clock system` explicitly chooses recorded wall/elapsed anchors for devices lacking receiver clock. UTC alignment is not yet validated across devices, and precision of printed timestamp is not accuracy. Raw source timestamps remain in ZIP. Clock gaps blank measurement fields; nonmonotone UTC anchor sets rejected pending segment splitting. All output rows use 500 ms UTC steps; position only exact or interpolated between native fixes <=2.5 s apart, circular longitude and COG, COG omitted at low speed (<0.3 m/s) or missing endpoint speed. Heading/heel/trim use nearest reliable Android attitude within 100 ms and validated rotation matrix. Uncalibrated/missing values blank. Estimated position refers to phone antenna, not boat bow/centre; no absolute accuracy or collision adjudication claim. Quality flags and age distinguish missing/observed/interpolated/estimated. Horizontal accuracy is max endpoint reported uncertainty, not interpolation accuracy. No extrapolation or GNSS/IMU dead reckoning yet. Vakaros compatibility adapter remains pending sign validation and quality-sidecar design.
 
+## iOS 0.1.3-alpha source milestone
+
+Same inspect and calibrate commands. Explicitly select system clock for iOS:
+```powershell
+python processing/srl_process.py export "iphone.zip" --clock system --calibration "mount-port-v1.json" --output "iphone-baseline.csv"
+```
+iOS has no receiver clock anchors. Explicit system-clock uncertainty flags are emitted; paired system/uptime anchors are provisional, and raw receiver-quality cross-device UTC is unavailable. Location timestamps are mapped from Apple system-provided Dates, not native monotonic GNSS timestamps. iOS heel and pitch use gravity (converted to device-up convention); magnetic heading uses co-timed reliable calibrated magnetic field, not native quaternion or uncalibrated CLHeading. Preserve native quaternion separately; no assumed Android orientation convention. Missing magnetic field leaves heading blank without losing heel/trim. Synthetic tests only; actual device signs, stability, timing and heading need validation.
+
 ## Tests
 ```powershell
 python -m unittest discover -s processing/tests -v
