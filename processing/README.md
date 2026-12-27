@@ -47,3 +47,7 @@ iOS has no receiver clock anchors. Explicit system-clock uncertainty flags are e
 python -m unittest discover -s processing/tests -v
 ```
 From root set PYTHONPATH to processing first (`$env:PYTHONPATH="processing"` in PowerShell; `PYTHONPATH=processing` on POSIX). Synthetic tests only; never commit real observations, derived tracks, profile IDs or calibration files.
+
+
+## Experimental differential GPS
+See [GNSS_DIFFERENTIAL.md](GNSS_DIFFERENTIAL.md) for standalone and code-differential post-processing of Android recordings with RINEX base and broadcast navigation data. Optional NumPy dependency; no changes to the baseline export or APK.

@@ -45,3 +45,12 @@ xcuserdata/
 *.cer
 *.sqlite
 *.sqlite-journal
+
+# Local GNSS data and derived tracks (never commit)
+private_gnss/
+gnss-results/
+*.rnx
+*.rnx.gz
+*.crx
+*.crx.gz
+__pycache__/
