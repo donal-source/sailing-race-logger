@@ -215,7 +215,7 @@ def phone_epochs(rec):
 
 class Reference:
     def __init__(self,paths,xyz=None,allow_header=False):
-        self.epochs={};self.xyz=None;self.coordinate_source="surveyed_antenna_ecef" if xyz is not None else "provisional_rinex_header"
+        self.epochs={};self.xyz=None;self.breaks=[];self.coordinate_source="surveyed_antenna_ecef" if xyz is not None else "provisional_rinex_header"
         for path in paths:
             with open_text(path) as f:
                 h=header(f,'O')
@@ -242,10 +242,25 @@ class Reference:
                 index=types.index('C1C')
                 for line in f:
                     if not line.startswith('>'):continue
-                    parts=line[1:].split()
-                    t=gps_seconds(parts[:6]);flag=int(parts[6]);n=int(parts[7])
-                    off=float(parts[8]) if len(parts)>8 else 0
-                    if flag not in (0,1) or (not clock_applied and abs(off)>.005):
+                    # RINEX special records may omit epoch time and concatenate flag/count.
+                    if line[1:30].strip()=='':
+                        flag=int(line[31]);n=int(line[32:35])
+                        if flag!=4:raise ValueError("Unsupported undated RINEX event")
+                        for _ in range(n):
+                            if next(f)[60:80].strip() not in ('PRN / # OF OBS','# OF SATELLITES','COMMENT'):
+                                raise ValueError("Unsupported RINEX header change")
+                        continue
+                    parts=line[1:31].split()
+                    t=gps_seconds(parts[:6]);flag=int(line[31]);n=int(line[32:35])
+                    off=float(line[41:56]) if line[41:56].strip() else 0
+                    if flag==4:
+                        self.breaks.append(t)
+                        for _ in range(n):
+                            if next(f)[60:80].strip() not in ('PRN / # OF OBS','# OF SATELLITES','COMMENT'):
+                                raise ValueError("Unsupported RINEX header change")
+                        continue
+                    if flag!=0 or (not clock_applied and abs(off)>.005):
+                        self.breaks.append(t)
                         for _ in range(n):next(f)
                         continue
                     codes={}
@@ -260,7 +275,7 @@ class Reference:
                     if codes:
                         if t in self.epochs and self.epochs[t]!=codes:raise ValueError("Conflicting base epochs")
                         self.epochs[t]=codes
-        self.times=sorted(self.epochs)
+        self.times=sorted(self.epochs);self.breaks.sort()
         if not self.times:raise ValueError("No usable base observations")
     def nearest(self,t,max_age):
         i=bisect.bisect_left(self.times,t)
@@ -268,6 +283,19 @@ class Reference:
         if not c:return None
         a=min(c,key=lambda x:abs(x-t))
         return (a,self.epochs[a]) if abs(a-t)<=max_age else None
+
+def interpolate_corrections(base,nav,t,min_el,max_span):
+    i=bisect.bisect_left(base.times,t)
+    if i<len(base.times) and base.times[i]==t:
+        return base_corrections(prepare(base.epochs[t].values(),nav),nav,base.xyz,min_el),0.
+    if not 0<i<len(base.times):return {},None
+    a,b=base.times[i-1:i+1]
+    if b-a>max_span+1e-6 or bisect.bisect_right(base.breaks,a)!=bisect.bisect_right(base.breaks,b):return {},None
+    ca=base_corrections(prepare(base.epochs[a].values(),nav),nav,base.xyz,min_el)
+    cb=base_corrections(prepare(base.epochs[b].values(),nav),nav,base.xyz,min_el)
+    f=(t-a)/(b-a)
+    return {sat:((1-f)*value+f*cb[sat][0],key) for sat,(value,key) in ca.items()
+            if sat in cb and cb[sat][1]==key},b-a
 
 def satellite(code,nav):
     eph=nav.select(code.sat,code.tx)
@@ -374,11 +402,11 @@ def audit(rec):
         n+=1;good+=rx is not None;counts.append(len(codes));reasons.update(why);assumed+=sum(x.assumed for x in codes)
     return dict(epochs=n,clock_valid=good,epochs_at_least_5_codes=sum(x>=MIN_SATS for x in counts),median_codes=statistics.median(counts) if counts else 0,code_candidates=sum(counts),legacy_code_assumed=assumed,rejected=dict(reasons))
 
-FIELDS=['epoch_id','gps_week','gps_tow_s','utc_epoch_ns','monotonic_ns','clock_discontinuity','gps_l1_candidates','code_type_assumed','base_age_s','base_baseline_km','standalone_status','differential_status','same_satellite_standalone_status','native_age_s','native_lat_deg','native_lon_deg','native_reported_hacc_m']
+FIELDS=['epoch_id','gps_week','gps_tow_s','utc_epoch_ns','monotonic_ns','clock_discontinuity','gps_l1_candidates','code_type_assumed','base_age_s','base_bracket_span_s','base_baseline_km','standalone_status','differential_status','same_satellite_standalone_status','native_age_s','native_lat_deg','native_lon_deg','native_reported_hacc_m']
 METRICS=['lat_deg','lon_deg','alt_m','n','rms_m','hdop','formal_horizontal_sigma_m','excluded','sats']
 FIELDS += [p+'_'+f for p in ['standalone','differential','same_satellite_standalone'] for f in METRICS]+['standalone_minus_native_m','differential_minus_native_m']
 
-def run(rec,nav,base,output,min_el,max_age,max_baseline):
+def run(rec,nav,base,output,min_el,max_age,max_baseline,base_interpolation_span=None):
     locations=[]
     for r in rec.rows('location'):
         if r['quality_flags'] or not r['lat_deg'] or not r['lon_deg']:continue
@@ -409,12 +437,16 @@ def run(rec,nav,base,output,min_el,max_age,max_baseline):
             diff=None;matched=None;r['differential_status']='not_requested'
             if base:
                 baseline=np.linalg.norm(seed-base.xyz)/1000;r['base_baseline_km']=baseline
-                pair=base.nearest(rx/NS,max_age)
+                pair=base.nearest(rx/NS,max_age) if base_interpolation_span is None else None
+                interp,span=interpolate_corrections(base,nav,rx/NS,min_el,base_interpolation_span) if base_interpolation_span is not None else ({},None)
                 if baseline>max_baseline:r['differential_status']='base_too_far'
-                elif pair is None:r['differential_status']='no_matching_base_epoch'
+                elif pair is None and span is None:r['differential_status']='no_matching_base_epoch'
                 else:
-                    bt,bc=pair;r['base_age_s']=bt-rx/NS
-                    corrections=base_corrections(prepare(bc.values(),nav),nav,base.xyz,min_el)
+                    if span is not None:
+                        r['base_bracket_span_s']=span;corrections=interp
+                    else:
+                        bt,bc=pair;r['base_age_s']=bt-rx/NS
+                        corrections=base_corrections(prepare(bc.values(),nav),nav,base.xyz,min_el)
                     common=[v for v in prepared if v[0].sat in corrections and corrections[v[0].sat][1]==v[3]]
                     diff,reason=solve(common,nav,seed,min_el,corrections)
                     r['differential_status']=reason or 'ok'
@@ -430,7 +462,7 @@ def run(rec,nav,base,output,min_el,max_age,max_baseline):
                     if prefix!='same_satellite_standalone' and 'native_age_s' in r:
                         r[prefix+'_minus_native_m']=float(np.linalg.norm((enu_matrix(loc)@(sol['x']-loc))[:2]))
             writer.writerow(r)
-    return dict(stats,ionosphere_model='klobuchar' if nav.alpha is not None and nav.beta is not None else 'unmodelled',absolute_accuracy='not_validated',base_position=base.coordinate_source if base else None)
+    return dict(stats,ionosphere_model='klobuchar' if nav.alpha is not None and nav.beta is not None else 'unmodelled',absolute_accuracy='not_validated',base_position=base.coordinate_source if base else None,base_interpolation_span_s=base_interpolation_span)
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
@@ -439,14 +471,16 @@ def main():
     s=sub.add_parser('solve');s.add_argument('zip');s.add_argument('--nav',nargs='+',required=True)
     s.add_argument('--base',nargs='+');pos=s.add_mutually_exclusive_group();pos.add_argument('--base-ecef',nargs=3,type=float);pos.add_argument('--use-header-position',action='store_true')
     s.add_argument('--output',required=True);s.add_argument('--min-elevation',type=float,default=10);s.add_argument('--max-base-age',type=float,default=.6);s.add_argument('--max-baseline-km',type=float,default=50)
+    s.add_argument('--base-interpolation-span',type=float,help='Explicit maximum bracket interval (seconds), no extrapolation')
     args=parser.parse_args();rec=Recording(args.zip)
     try:
         if args.command=='audit':result=audit(rec)
         else:
             if not 5<=args.min_elevation<=45 or not 0<args.max_base_age<=1 or not 0<args.max_baseline_km<=100:raise ValueError("Unsupported quality thresholds")
             if not args.base and (args.base_ecef or args.use_header_position):raise ValueError("Base coordinates require --base")
+            if args.base_interpolation_span is not None and (not args.base or not 0<args.base_interpolation_span<=5.1):raise ValueError('Base interpolation requires reference and span <=5.1s')
             nav=Navigation(args.nav);base=Reference(args.base,args.base_ecef,args.use_header_position) if args.base else None
-            result=run(rec,nav,base,args.output,math.radians(args.min_elevation),args.max_base_age,args.max_baseline_km)
+            result=run(rec,nav,base,args.output,math.radians(args.min_elevation),args.max_base_age,args.max_baseline_km,args.base_interpolation_span)
         print(json.dumps(result,indent=2))
     finally:rec.close()
 if __name__=='__main__':

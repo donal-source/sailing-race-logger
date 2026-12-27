@@ -84,7 +84,29 @@ class GNSS(unittest.TestCase):
                 hdr(f'{date.year:6d}{date.month:6d}{date.day:6d}{date.hour:6d}{date.minute:6d}{float(date.second):13.7f}     GPS','TIME OF FIRST OBS')+
                 hdr('','END OF HEADER')+f'> {date:%Y %m %d %H %M} {float(date.second):10.7f}  0 {len(bcodes):2d}\n'+
                 ''.join(f'{c.sat}{c.p:14.3f}  {123.0:14.3f}  \n' for c in bcodes))
+            # Actual RINEX station archives may finish with an undated flag-4
+            # metadata event; fixed-width flag/count must not be parsed as time.
+            second_date=date+g.dt.timedelta(seconds=5)
+            later=[fake_code(e,nav,t+5,base,40+16*math.sin(1.7*j)) for j,e in enumerate(ep)]
+            with obs.open('a') as f:
+                f.write(f'> {second_date:%Y %m %d %H %M} {float(second_date.second):10.7f}  0 {len(later):2d}\n')
+                f.write(''.join(f'{c.sat}{c.p:14.3f}  {123.0:14.3f}  \n' for c in later))
+                f.write('>                              4  1\n'+hdr('   10','# OF SATELLITES'))
             ref=g.Reference([obs],base)
+            self.assertEqual(len(ref.times),2)
+            lo=g.base_corrections(g.prepare(ref.epochs[t].values(),nav),nav,base,math.radians(10))
+            hi=g.base_corrections(g.prepare(ref.epochs[t+5].values(),nav),nav,base,math.radians(10))
+            mid,span=g.interpolate_corrections(ref,nav,t+2.5,math.radians(10),5.1)
+            self.assertEqual(span,5)
+            self.assertGreaterEqual(len(mid),5)
+            for sat,(value,key) in mid.items():
+                self.assertAlmostEqual(value,(lo[sat][0]+hi[sat][0])/2)
+                self.assertEqual(key,lo[sat][1])
+            self.assertEqual(g.interpolate_corrections(ref,nav,t+2.5,math.radians(10),4),({},None))
+            self.assertEqual(g.interpolate_corrections(ref,nav,t-1,math.radians(10),5.1),({},None))
+            ref.breaks=[t+2]
+            self.assertEqual(g.interpolate_corrections(ref,nav,t+2.5,math.radians(10),5.1),({},None))
+            ref.breaks=[]
             self.assertIsNone(ref.nearest(t+2,.6))
             clock=int(t*NS)
             mono=10*NS;wall=(clock+GPS_EPOCH_NS-18*NS)//1_000_000
