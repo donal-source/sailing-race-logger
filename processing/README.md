@@ -63,3 +63,7 @@ See [GNSS_INERTIAL.md](GNSS_INERTIAL.md) for a bounded 10 Hz reconstruction usin
 
 ## Experimental multi-constellation and dual-frequency code positioning
 See [GNSS_MULTI.md](GNSS_MULTI.md) for GPS L1, Galileo E1, BeiDou B1I MEO, GLONASS L1 FDMA, and optional GPS L1/L5 differential or Galileo E1/E5a ionosphere-free pairs. The four-system primary-band model is the new module's default; use --systems G for a same-solver control and --dual only for explicit comparison. The output directly supplies labelled code anchors to the existing GPS L1 TDCP/Doppler and inertial processors without replacing their motion models. Original GPS L1 solver retained, no APK changes.
+
+
+## Experimental float PPK (GPS L1 / Galileo E1)
+See [GNSS_PPK.md](GNSS_PPK.md) for reference-relative carrier-phase float ambiguity estimation with raw code-position priors, sparse offline batch solve and explicit missing/quality states. Install optional pinned `requirements-ppk.txt` for PPK and its tests; the rest of the processing still uses the original NumPy dependency. Existing GPS/multi/TDCP/IMU outputs remain available. No integer fixing, accuracy claim, APK or raw export change.

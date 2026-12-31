@@ -28,3 +28,69 @@ Full-rate 0.1.2 two-hour test: 0–5 min screen on stationary; 5–30 locked sta
 
 ### iOS initial device gate (2026-12-26)
 See ios/README.md for installation and first 3min foreground / 5min locked / 3min other-app-plus-moving test, dim-screen fallback, two-pose calibration and shared-board test. Validate interruption recovery, native sample rate/age and uptime clock alignment, field magnitude/heading and ZIP import, then two-hour locked and fallback tests separately. The owner clarified prior Android shared-board test outdoors ~3–4m from house, phones ~20cm apart; possible GNSS multipath/obstruction, not confirmed. Repeat co-mounted outdoors away from buildings. No claim of iOS suitability until physical tests pass.
+
+
+### Independent measured-distance outdoor test (PPK and previous pipelines)
+
+Aim: compare recovered A–B displacement, speed and repeatability against a
+physical measured reference rather than merely agreement between phones.
+No external GNSS or new APK necessary. A measured line provides relative
+distance truth, not a surveyed absolute position.
+
+- Choose a flat, straight, unobstructed safe field or athletics straight
+  with broad sky view; ideally well away from buildings, tall trees,
+  fences and overhead structures. Avoid traffic, private access without
+  permission and steep ground. Use a known marked 100m athletics straight
+  (correct start/finish lines in same lane) or measure 100m with a borrowed
+  tape, marking points A and B. 50m is acceptable if room is limited.
+  Do not measure distance by the phones, pacing or online map estimates.
+  Record length, measuring method and approximate uncertainty.
+- Attach S24 FE and A33 (or other available phone) to the same rigid
+  non-metal board, note antenna/phone spacing and orientation. Mark the
+  board midpoint; maintain same height and compass-facing orientation
+  at A and B, especially during stationary holds (avoid rotation or
+  lever-arm change). Hold still or set the board on a stable nonmetal
+  support at consistent height, board midpoint vertically over each
+  mark. Keep sky visible, avoid touching/moving phones during holds.
+  Walk the straight line safely, note unavoidable turns/tilt separately.
+- Charge both phones, use Full capture profile, precise location, disable
+  power saver and permit background recording, enter common event code
+  and distinct boat/device labels, start continuous recordings outdoors.
+  Let GNSS acquire a fix first. Internet is not required for satellite
+  signals; leave ordinary Wi-Fi/mobile data settings unchanged for
+  consistency and note their state. Lock screens after recording starts.
+  Keep both running for the whole test, no stop/restart at endpoints.
+- Initial stationary hold at A for **5 minutes**. Walk A→B at ordinary
+  pace, stop exactly over B and hold 2 minutes. Walk B→A, hold 2 minutes.
+  Repeat this normal-speed round trip. Then one brisk-walking round trip
+  (no running required). Hold 2 minutes after each arrival except final
+  A hold **5 minutes** instead of 2. Total six legs, typically 25–30
+  minutes for 100m. Do not pause recordings or force motion profiles to
+  fit planned times exactly. Delay/interruptions should be noted.
+- If possible, a helper with independent stopwatch records departure
+  and arrival times (actual crossing of board midpoint over endpoint)
+  and local clock/UTC at start, with timezone; otherwise use a separate
+  stopwatch or note exact times after each stop without disturbing the
+  mount. Record each leg: A→B or B→A, normal/brisk, departure and arrival,
+  elapsed seconds, anomalies. Note start/final hold times and distance.
+  Do not use phone GNSS distance or derived speed as ground truth.
+- Export both original ZIPs, send measured length/method/uncertainty,
+  notes/times, phone spacing and model. Download matching Tailte Éireann
+  RINEX observation and broadcast navigation archives from a nearby
+  reference station for the entire session (both UTC hours if crossed;
+  no need to share a precise home location). Reference coordinate
+  verification and closer baseline desirable. Do not alter ZIPs.
+- Compare on identical supported epochs/legs across native GNSS,
+  primary multi-constellation code, TDCP/IMU reconstruction and float
+  PPK. Score endpoint displacement from robust stationary centers
+  (exclude first/last 10–15s around stops; no path-sum as primary
+  distance), signed/absolute measured-distance errors for six legs,
+  reciprocal-direction bias, repeated returns to A/B, within-hold
+  radial scatter (median/P90), velocity versus length/stopwatch
+  elapsed time (mean over leg, not instantaneous ground truth),
+  missing/float coverage, interphone position/velocity disagreement.
+  If measured line endpoints are not surveyed, cross-track against
+  estimated A–B centers is repeatability only. Keep test held-out:
+  report original parameters before tuning. Repeat separate day or
+  second location for out-of-sample validation. Only independent
+  surveyed coordinates can establish absolute position error.
