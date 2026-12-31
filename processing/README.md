@@ -51,3 +51,7 @@ From root set PYTHONPATH to processing first (`$env:PYTHONPATH="processing"` in 
 
 ## Experimental differential GPS
 See [GNSS_DIFFERENTIAL.md](GNSS_DIFFERENTIAL.md) for standalone and code-differential post-processing of Android recordings with RINEX base and broadcast navigation data. Optional NumPy dependency; no changes to the baseline export or APK.
+
+
+## Experimental GNSS motion and trajectory smoothing
+See [GNSS_MOTION.md](GNSS_MOTION.md) for GPS L1 TDCP and Doppler velocity, explicit standalone/differential absolute anchors and offline horizontal smoothing. Separate CSV, no APK changes or accuracy guarantee.
