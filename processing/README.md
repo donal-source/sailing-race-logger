@@ -55,3 +55,7 @@ See [GNSS_DIFFERENTIAL.md](GNSS_DIFFERENTIAL.md) for standalone and code-differe
 
 ## Experimental GNSS motion and trajectory smoothing
 See [GNSS_MOTION.md](GNSS_MOTION.md) for GPS L1 TDCP and Doppler velocity, explicit standalone/differential absolute anchors and offline horizontal smoothing. Separate CSV, no APK changes or accuracy guarantee.
+
+
+## Experimental GNSS-aided inertial reconstruction
+See [GNSS_INERTIAL.md](GNSS_INERTIAL.md) for a bounded 10 Hz reconstruction using Android linear acceleration, attitude and gyro quality checks, TDCP and Doppler. Input is a matching GNSS motion CSV and the original ZIP; absolute GNSS epoch positions unchanged, no dead reckoning across gaps, no APK change.
