@@ -94,7 +94,7 @@ class MotionTests(unittest.TestCase):
                     time_nanos=mono,full_bias_nanos=mono-rx,bias_nanos=0,leap_second=18,hardware_clock_discontinuity_count=1,quality_flags=''))
                 lat,lon,h=g.geodetic(xx)
                 positions[i+1]=dict(epoch_id=str(i+1),monotonic_ns=str(mono),utc_epoch_ns=str(utc),clock_discontinuity='1',
-                    standalone_status='ok',standalone_lat_deg=str(lat),standalone_lon_deg=str(lon),standalone_alt_m=str(h),standalone_formal_horizontal_sigma_m='3')
+                    mode='primary',requested_systems='GECR',standalone_systems='CEGR',standalone_status='ok',standalone_lat_deg=str(lat),standalone_lon_deg=str(lon),standalone_alt_m=str(h),standalone_formal_horizontal_sigma_m='3')
                 for j,eph in enumerate(ep):
                     c=fake_code(eph,nav,ts,xx,0);sat,pr,key=g.satellite(c,nav)
                     phase=g.geometry(sat,xx)[0]-(pr-c.p)+j*1000
@@ -115,7 +115,7 @@ class MotionTests(unittest.TestCase):
                 self.assertEqual(stats['tdcp_ok'],2);self.assertEqual(stats['fused_ok'],3)
             finally:rec.close()
             with result.open() as f:r=list(csv.DictReader(f))
-            self.assertEqual(r[0]['tdcp_status'],'clock_or_gap');self.assertEqual(r[1]['edge_source'],'tdcp')
+            self.assertEqual(r[0]['anchor_model'],'multi_primary_GECR');self.assertEqual(r[0]['anchor_systems'],'CEGR');self.assertEqual(r[0]['tdcp_status'],'clock_or_gap');self.assertEqual(r[1]['edge_source'],'tdcp')
             self.assertAlmostEqual(float(r[2]['edge_e_m']),1,places=2)
             bad={k:dict(v) for k,v in positions.items()};bad[1]['monotonic_ns']='0'
             rec=g.Recording(zpath)

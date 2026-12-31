@@ -166,6 +166,8 @@ def build_epochs(rec,nav,positions,source,min_el):
             if np.linalg.norm(seed-origin)>50000:raise ValueError('Local frame exceeded 50km: split recording')
         row=dict(id=eid,utc=utc,mono=int(e['monotonic_ns']),clock=int(e['hardware_clock_discontinuity_count']),
                  anchor=(enu@(a[0]-origin))[:2] if a else None,anchor_sigma=a[1] if a else None,
+                 anchor_model=('multi_'+p['mode']+'_'+p['requested_systems']) if p.get('mode') and p.get('requested_systems') else 'legacy_code_unspecified',
+                 anchor_systems=p.get(source+'_systems') if a else None,
                  tdcp=None,doppler=None,edge=None,edge_sigma=None,edge_source='none',
                  tdcp_status='clock_or_gap',doppler_status='invalid_clock',dt=None,code_type_assumed=False)
         obs={}
@@ -247,7 +249,7 @@ def smooth(rows,anchor_interval=10.,max_anchor_age=60.):
 
 FIELDS=['epoch_id','monotonic_ns','utc_epoch_ns','clock_discontinuity','code_type_assumed','tdcp_interval_s','tdcp_status','doppler_status',
         'edge_source','edge_mid_utc_ns','edge_e_m','edge_n_m','edge_sigma_m','edge_speed_mps','edge_cog_true_deg',
-        'anchor_source','anchor_available','anchor_used','anchor_sigma_m','piece_id','fused_status','fused_lat_deg',
+        'anchor_source','anchor_model','anchor_systems','anchor_available','anchor_used','anchor_sigma_m','piece_id','fused_status','fused_lat_deg',
         'fused_lon_deg','fused_model_horizontal_sigma_m','nearest_anchor_age_s','piece_anchor_count']
 for prefix in ('tdcp','doppler'):
     FIELDS += [prefix+'_'+k for k in ('ve_mps','vn_mps','vu_mps','speed_mps','sigma_mps','satellite_count','rms_mps','satellites')]
@@ -260,7 +262,7 @@ def run(rec,nav,positions,source,output,min_el=math.radians(10),anchor_interval=
         for row,est,piece in zip(rows,estimates,pieces):
             r=dict(epoch_id=row['id'],monotonic_ns=row['mono'],utc_epoch_ns=row['utc'],clock_discontinuity=row['clock'],
                    code_type_assumed=row['code_type_assumed'],tdcp_interval_s=row['dt'],tdcp_status=row['tdcp_status'],doppler_status=row['doppler_status'],
-                   edge_source=row['edge_source'],anchor_source=source,anchor_available=row['anchor'] is not None,
+                   edge_source=row['edge_source'],anchor_source=source,anchor_model=row['anchor_model'],anchor_systems=row['anchor_systems'],anchor_available=row['anchor'] is not None,
                    anchor_sigma_m=row['anchor_sigma'],piece_id=piece,fused_status='unavailable')
             stats['epochs']+=1
             for prefix in ('tdcp','doppler'):

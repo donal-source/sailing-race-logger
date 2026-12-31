@@ -150,7 +150,7 @@ def load_motion(rec,path):
         out.append(dict(id=eid,mono=int(r['monotonic_ns']),utc=utc,clock=int(r['clock_discontinuity']),piece=r['piece_id'],
                         ll=ll,doppler=d if sig and sig>0 else None,doppler_sigma=sig,
                         edge=vec(r,('edge_e_m','edge_n_m')),edge_sigma=number(r,'edge_sigma_m'),
-                        edge_source=r['edge_source'],anchor_source=r['anchor_source']))
+                        edge_source=r['edge_source'],anchor_source=r['anchor_source'],anchor_model=r.get('anchor_model','legacy_code_unspecified')))
     if rows:raise ValueError('Unmatched motion rows')
     return out
 
@@ -194,7 +194,7 @@ def curve(p0,p1,v0,v1,dt,t,acc_v,acc_p):
     v=v0+acc_v+(6*s-6*s*s)[:,None]*D/dt+(3*s*s-2*s)[:,None]*V
     return p,v
 
-FIELDS=['utc_epoch_ns','monotonic_ns','epoch_before','epoch_after','piece_id','anchor_source','motion_status','imu_status','velocity_fit_source','heading_quality_policy','declination_deg_east',
+FIELDS=['utc_epoch_ns','monotonic_ns','epoch_before','epoch_after','piece_id','anchor_source','anchor_model','motion_status','imu_status','velocity_fit_source','heading_quality_policy','declination_deg_east',
         'position_reference','lat_deg','lon_deg','ve_mps','vn_mps','speed_mps','cog_true_deg','gnss_only_lat_deg','gnss_only_lon_deg',
         'gnss_only_ve_mps','gnss_only_vn_mps','gnss_only_speed_mps','accel_e_mps2','accel_n_mps2','accel_up_mps2','gyro_up_rad_s',
         'imu_bias_e_mps2','imu_bias_n_mps2']
@@ -261,7 +261,7 @@ def run(rec,motion_path,output,declination,unknown_heading=False):
                     blat,blon,_=g.geodetic(origin+enu.T@np.r_[pb[l],0.])
                     speed=float(np.linalg.norm(v[l]))
                     row=dict(utc_epoch_ns=int(utc),monotonic_ns=int(mono),epoch_before=a['id'],epoch_after=b['id'],piece_id=a['piece'],
-                        anchor_source=a['anchor_source'],motion_status='imu_aided' if imu else 'gnss_local_fallback',
+                        anchor_source=a['anchor_source'],anchor_model=a['anchor_model'],motion_status='imu_aided' if imu else 'gnss_local_fallback',
                         velocity_fit_source='gnss_and_imu_piece' if piece_imu else 'gnss_only_piece',
                         heading_quality_policy='allow_unknown_experimental' if unknown_heading else 'reported_positive_le_30deg',
                         imu_status=e['status'],declination_deg_east=declination,position_reference='phone_antenna_uncorrected_lever_arm',

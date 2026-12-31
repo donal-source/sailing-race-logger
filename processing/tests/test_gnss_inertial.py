@@ -85,7 +85,7 @@ class InertialTests(unittest.TestCase):
                 fused_status='smoothed',fused_lat_deg=0,fused_lon_deg=i/111319.49,doppler_status='ok',
                 doppler_ve_mps=1,doppler_vn_mps=0,doppler_sigma_mps=.3,
                 edge_e_m=1 if i else '',edge_n_m=0 if i else '',edge_sigma_m=.15 if i else '',
-                edge_source='tdcp' if i else 'none',anchor_source='standalone'))
+                edge_source='tdcp' if i else 'none',anchor_source='standalone',anchor_model='multi_primary_GECR'))
         base=[dict(monotonic_ns=t,quality_flags='',sensor_accuracy='3') for t in range(10*NS,12*NS+1,20_000_000)]
         streams={'gnss_epochs':[{k:str(v) for k,v in r.items()} for r in epochs],
                  'attitude':[dict(r,q_w=1,q_x=0,q_y=0,q_z=0,heading_accuracy_rad='',native_reference_frame='android_rotation_vector_magnetic_ENU') for r in base],
@@ -105,7 +105,7 @@ class InertialTests(unittest.TestCase):
                 self.assertEqual(info['rows'],20)
                 self.assertEqual(info['imu_ok'] if allow else info['imu_sensor_quality_or_gap'],2)
                 with out.open() as f:z=list(csv.DictReader(f))
-                self.assertEqual(int(z[0]['utc_epoch_ns']),start)
+                self.assertEqual(int(z[0]['utc_epoch_ns']),start);self.assertEqual(z[0]['anchor_model'],'multi_primary_GECR')
                 self.assertEqual(z[0]['motion_status'],'imu_aided' if allow else 'gnss_local_fallback')
                 np.testing.assert_allclose([float(r['speed_mps']) for r in z],1.,atol=1e-6)
             rows[1]['monotonic_ns']=0;write()

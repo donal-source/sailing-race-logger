@@ -59,3 +59,7 @@ See [GNSS_MOTION.md](GNSS_MOTION.md) for GPS L1 TDCP and Doppler velocity, expli
 
 ## Experimental GNSS-aided inertial reconstruction
 See [GNSS_INERTIAL.md](GNSS_INERTIAL.md) for a bounded 10 Hz reconstruction using Android linear acceleration, attitude and gyro quality checks, TDCP and Doppler. Input is a matching GNSS motion CSV and the original ZIP; absolute GNSS epoch positions unchanged, no dead reckoning across gaps, no APK change.
+
+
+## Experimental multi-constellation and dual-frequency code positioning
+See [GNSS_MULTI.md](GNSS_MULTI.md) for GPS L1, Galileo E1, BeiDou B1I MEO, GLONASS L1 FDMA, and optional GPS L1/L5 differential or Galileo E1/E5a ionosphere-free pairs. The four-system primary-band model is the new module's default; use --systems G for a same-solver control and --dual only for explicit comparison. The output directly supplies labelled code anchors to the existing GPS L1 TDCP/Doppler and inertial processors without replacing their motion models. Original GPS L1 solver retained, no APK changes.
